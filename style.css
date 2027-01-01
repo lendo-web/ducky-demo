@@ -437,7 +437,7 @@ body.dark.oled #thread{background:#000}
 #player button{background:none;color:var(--accent);width:46px;height:44px;margin:0;padding:0;font-size:21px}
 #player #speed{font-size:14px;font-weight:600}
 #player #toggleClip{width:86px;font-weight:800}
-#played{position:absolute;bottom:0;width:100%;height:2px;accent-color:var(--accent);border:0}
+#played{display:none}
 #recorder{background:#0e1a28b8;padding:env(safe-area-inset-top) 16px max(30px,env(safe-area-inset-bottom));overflow:auto}
 #recorder::backdrop{-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)}
 #lens{width:min(84vw,56dvh,430px);border:none}
@@ -499,26 +499,66 @@ body.dark.oled #thread{background:#000}
 #archiveList{display:block;background:var(--surface);color:var(--accent);text-align:left;padding:12px 18px;width:100%;font-size:16px;border-bottom:1px solid var(--line)}
 #list .row.armed,#messages .armed{outline:2px solid var(--accent);outline-offset:-2px}
 #messages .spoken{min-width:min(72vw,295px);padding:9px 12px 6px}
-.soundbar,.voiceTools{display:flex;align-items:center;gap:10px}
+.soundbar{display:flex;align-items:center;gap:10px}
 .soundbar button{display:grid;place-items:center;background:var(--accent);color:white;min-width:38px;height:38px;padding:0;border-radius:50%}
 .soundbar small{font-variant-numeric:tabular-nums;color:var(--sub);font-size:13px}
 .soundtrack{position:relative;flex:1;height:44px}
 .soundtrack canvas,.soundtrack input{position:absolute;inset:0;width:100%;height:100%;margin:0}
 .soundtrack input{opacity:0;cursor:pointer}
 .soundtrack:focus-within{outline:2px solid var(--accent)}
-#voiceNote{width:min(94vw,400px);padding:23px 16px;border-radius:24px}
-#voiceTitle{text-align:center;font-size:22px;font-variant-numeric:tabular-nums;margin:0}
-#voiceHint{color:var(--sub);text-align:center;font-size:14px}
-#levels{display:block;width:100%;margin:18px 0}
-.voiceTools{justify-content:space-between;gap:4px}
-#voiceNote button{width:auto;background:none;font-size:15px;padding:8px 5px;color:var(--accent);margin:0}
-#voiceNote #voiceSend,#voiceNote #voiceStop{background:var(--accent);color:white;padding:9px 12px;border-radius:23px}
-#voiceNote #voiceCancel{color:#e24949}
 @media(prefers-reduced-motion:no-preference){
  #messages .arriving{animation:bubbleIn .25s cubic-bezier(.22,.8,.27,1.12);transform-origin:bottom right}
  @keyframes bubbleIn{from{transform:translateY(16px) scale(.89);opacity:.25}}
 }
 .soundbar button:before{content:'';width:0;height:0;border:8px solid transparent;border-left:12px solid white;border-right:0;margin-left:3px}
 .soundbar button.listening:before{width:5px;height:15px;border:none;border-inline:4px solid white;margin:0;box-sizing:content-box}
-#voiceNote{margin:auto auto max(12px,env(safe-area-inset-bottom));background:var(--surface)}
-@media(max-width:360px){#voiceNote button{font-size:13px}#voiceNote{padding-inline:10px}}
+
+/* The composer stays mounted so an ongoing touch can keep its capture. */
+#composer #speak{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#chat:has(#voiceNote:not([hidden])) #composer{position:absolute;bottom:0;left:0;right:0;opacity:0;pointer-events:none}
+#voiceNote{position:relative;flex:none;background:var(--glass);backdrop-filter:blur(22px);padding:8px 10px max(7px,env(safe-area-inset-bottom));border-top:.5px solid var(--line)}
+.voiceRail{display:flex;align-items:center;gap:3px;min-height:48px}
+#voiceNote button,#fingerMic{width:39px;flex:none;height:44px;display:grid;place-items:center;color:var(--accent);border-radius:50%;padding:0;margin:0;background:none}
+#voiceNote svg{width:24px;height:24px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#voiceNote #voiceCancel{color:#ff453a}
+#voiceNote #voiceStop svg{fill:currentColor}
+#voiceNote #voiceSend,#voiceNote #fingerMic{width:44px;background:var(--accent);color:white}
+#voiceNote #voiceSend svg{stroke-width:2.7}
+#voiceTitle{white-space:nowrap;display:flex;align-items:center;gap:6px;font-size:15px;font-weight:550;font-variant-numeric:tabular-nums;min-width:62px}
+#voiceTitle:before{content:'';width:9px;height:9px;background:#ff394c;border-radius:50%}
+.onPause #voiceTitle:before{background:var(--sub)}
+.reviewing #voiceTitle:before{display:none}
+.reviewing #voiceTitle{min-width:36px}
+#voiceHint{color:var(--sub);font-size:12.5px;text-align:center;margin:2px 0;line-height:17px}
+.voiceMeter{position:relative;flex:1;min-width:0;margin-inline:6px;height:42px}
+#levels,#previewSeek{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#previewSeek,#clipSeek{opacity:0;cursor:pointer;touch-action:none}
+.voiceMeter:focus-within,#clipTimeline:focus-within{outline:2px solid var(--accent);border-radius:12px}
+#voicePause:before,.listening #voicePlay:before{content:'';display:block;width:5px;height:17px;box-sizing:content-box;border-left:4px solid currentColor;border-right:4px solid currentColor}
+.onPause #voicePause:before,#voicePlay:before{content:'';width:0;height:0;border:9px solid transparent;border-right:none;border-left:14px solid currentColor;margin-left:3px}
+#voiceNote:not(.held) :is(#fingerMic,#voiceLock),#voiceNote.held button{display:none}
+#voiceNote.held .voiceRail{padding:0 78px 0 8px}
+#voiceNote.held #fingerMic{position:absolute;width:66px;height:66px;right:10px;bottom:max(9px,env(safe-area-inset-bottom));transform:translate(var(--micX,0px),var(--micY,0px));pointer-events:none}
+#fingerMic:before{content:'';position:absolute;inset:-6px;border-radius:50%;background:var(--accent);opacity:.23;transform:scale(var(--pulse,1));transition:transform .09s}
+#fingerMic svg{width:32px;height:32px}
+#voiceLock{position:absolute;bottom:calc(145px + env(safe-area-inset-bottom));right:21px;border-radius:24px;display:grid;place-items:center;width:44px;height:67px;background:var(--surface);color:var(--accent);box-shadow:0 3px 15px #0002}
+#voiceLock svg{width:31px;height:43px}
+#voiceNote.held #voiceHint{margin-right:65px;color:var(--text)}
+@media(max-width:360px){#voiceNote{padding-inline:5px}#voiceNote button{width:34px}#voiceNote.held #voiceHint{font-size:11px}#voiceTitle{font-size:14px}}
+@media(prefers-reduced-motion:no-preference){
+ #voiceNote:not([hidden]){animation:duckIn .16s ease-out}
+ #voiceLock,#fingerMic{animation:popIn .2s ease-out}
+ #voiceNote:not(.reviewing,.onPause) #voiceTitle:before{animation:recPulse 1s ease-in-out infinite alternate}
+ @keyframes recPulse{to{opacity:.35}}
+}
+#player{height:55px}
+#player #toggleClip{width:54px}
+#player #speed,#player #collapse{width:40px}
+#player>div{padding-left:12px}
+#clipTimeline{display:block;position:relative;height:30px;max-width:365px;margin:auto}
+#clipWave,#clipSeek{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#clipSeek{height:40px;top:-4px}
+.disc.expanded{touch-action:none;-webkit-touch-callout:none;user-select:none}
+.disc.expanded .ring{stroke-width:1.25}
+.disc.scrubbing .ring{stroke-width:2}
+.disc.scrubbing:before,.disc.scrubbing:after{display:none}

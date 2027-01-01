@@ -5,8 +5,8 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; media-src blob:; img-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
 <link rel="icon" href="./ducky.svg"><link rel="apple-touch-icon" href="./apple.png"><title>Ducky · Личный чат</title>
-<link rel="stylesheet" href="./style.css?v=brook1">
-<script type="module" src="./app.js?v=brook1"></script>
+<link rel="stylesheet" href="./style.css?v=ripple2">
+<script type="module" src="./app.js?v=ripple2"></script>
 </head><body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
 <symbol id="phone" viewBox="0 0 24 24"><path d="M7 3H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-4l-5-2-2 2a15 15 0 0 1-6-6l2-2-2-5z"/></symbol>
@@ -55,13 +55,25 @@
 <div class="contact"><button id="back" aria-label="Назад"><svg><use href="#chevron"/></svg><span>Чаты</span></button>
 <div class="person"><h1 id="name"></h1><small id="status"></small><button id="connect"></button></div>
 <button id="info" aria-label="Профиль и настройки чата"></button></div>
-<div id="player" hidden><button id="toggleClip" aria-label="Пауза"></button><div><b id="clipName"></b><small>Видеосообщение</small></div><button id="speed" aria-label="Скорость">1×</button><button id="collapse" aria-label="Свернуть">×</button><progress id="played" max="1" value="0"></progress></div>
+<div id="player" hidden><button id="toggleClip" aria-label="Пауза"></button><div><b id="clipName"></b><label id="clipTimeline"><canvas id="clipWave" width="480" height="50"></canvas><input id="clipSeek" type="range" min="0" max="1000" value="0" aria-label="Перемотать кружок"></label></div><button id="speed" aria-label="Скорость">1×</button><button id="collapse" aria-label="Свернуть">×</button><progress id="played" max="1" value="0"></progress></div>
 <div id="findbar" hidden><input id="query" placeholder="Найти в чате" type="search"><button id="done">Готово</button></div>
 <div id="thread" aria-live="polite">
 <div id="empty">Здесь пока нет сообщений</div><button id="reveal" hidden>Открыть по фразе</button><div id="messages"></div></div>
 
 <div id="context" hidden><span></span><button id="cancel" aria-label="Отменить">×</button></div>
 <form id="composer"><button id="speak" type="button" aria-label="Голосовое сообщение"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"/></svg></button><button id="attach" type="button" aria-label="Прикрепить фото"><svg><use href="#paperclip"/></svg></button><button id="record" type="button" aria-label="Записать кружок"><svg><use href="#camring"/></svg></button><textarea aria-label="Текст сообщения" rows="1" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Сообщение" maxlength="4096" disabled></textarea><button type="submit" disabled aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button></form>
+<div id="voiceNote" hidden role="group" aria-label="Голосовое сообщение">
+<div id="voiceLock"><svg viewBox="0 0 24 24"><path d="m6 9 6-6 6 6"/><rect x="7" y="14" width="10" height="8" rx="2"/><path d="M9 14v-1a3 3 0 0 1 6 0v1"/></svg></div>
+<div class="voiceRail">
+<button id="voiceCancel" aria-label="Удалить запись"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button>
+<button id="voicePlay" aria-label="Прослушать запись"></button>
+<span id="voiceTitle"></span>
+<div class="voiceMeter"><canvas id="levels" width="560" height="84"></canvas><input id="previewSeek" aria-label="Перемотать запись" type="range" min="0" max="1000" value="0" hidden></div>
+<button id="voicePause" aria-label="Приостановить запись"></button>
+<button id="voiceStop" aria-label="Завершить и прослушать"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="3"/></svg></button>
+<button id="voiceSend" aria-label="Отправить голосовое"><svg viewBox="0 0 24 24"><path d="M12 21V4M4 12l8-8 8 8"/></svg></button>
+<span id="fingerMic"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"/></svg></span>
+</div><div id="voiceHint" role="status"></div></div>
 </section>
 
 <div id="note" role="status"></div>
@@ -77,7 +89,7 @@
 <button data-page="look"><i class="cyan"><svg><use href="#brush"/></svg></i>Оформление</button>
 </div>
 <div class="bundle">
-<button data-page="voice"><i class="purple"><svg><use href="#phone"/></svg></i>Звонки</button>
+<button data-page="voice"><i class="purple"><svg><use href="#phone"/></svg></i>Звонки и голосовые</button>
 <button data-page="lab"><i class="amber"><svg><use href="#bubble"/></svg></i>Тестовый чат</button>
 </div>
 <div class="bundle">
@@ -123,13 +135,15 @@
 <div class="bundle"><label>Крупный текст<input type="checkbox" id="large"></label><label>Текст в списке чатов<input type="checkbox" id="previews"></label><label>Компактные чаты<input type="checkbox" id="compact"></label></div>
 </div>
 <div id="voice" class="subpage" hidden>
+<h3>Голосовые сообщения</h3><div class="bundle"><label>Отправлять при отпускании<input type="checkbox" id="release_send"></label></div>
+<p>Удерживайте микрофон. Влево — отменить, вверх — записывать без рук. По умолчанию отпускание открывает прослушивание. Если включить этот параметр, отпускание сразу отправит запись. В скрытых чатах и при повышенной приватности всегда требуется подтверждение.</p>
 <div class="bundle"><label>Отклонять входящие звонки<input type="checkbox" id="reject_calls"></label></div>
 <p>При включении Ducky автоматически завершит входящий вызов. Вы сможете звонить сами.</p>
 <h3>Защита звонков</h3><div class="bundle identity">Прямой звонок раскрывает IP собеседнику. Сверьте оба ряда эмодзи и полные отпечатки по доверенному каналу. Если они различаются, завершите вызов.</div>
 </div>
 <div id="lab" class="subpage" hidden><div class="bundle"><button id="scratch"></button><button id="erase">Удалить тестовый чат</button></div><p>Проверяйте сообщения, фото, кружки и таймеры без собеседника. Всё останется в зашифрованном профиле. После удаления можно создать новый пустой чат.</p></div>
 <div id="help" class="subpage" hidden>
-<h3>Как записать кружок</h3><div class="bundle identity">Нажмите камеру, чтобы начать запись. Синяя стрелка сразу отправит кружок. «Просмотр» остановит запись без отправки. При удержании камеры сдвиньте палец вверх для записи без рук или влево для отмены. Отпустите для просмотра. Лимит — 15 секунд. В секретных чатах коснитесь кружка, чтобы открыть его со звуком.</div>
+<h3>Как записать кружок</h3><div class="bundle identity">Нажмите камеру, чтобы начать запись. Синяя стрелка сразу отправит кружок. «Просмотр» остановит запись без отправки. При удержании камеры сдвиньте палец вверх для записи без рук или влево для отмены. Отпустите для просмотра. До минуты, запись может закончиться раньше из-за размера. В открытом кружке ведите по краю или по волне вверху для перемотки. В секретных чатах коснитесь кружка, чтобы открыть его со звуком.</div>
 <h3>Как начать переписку</h3><div class="bundle identity">В «Чатах» нажмите на карандаш. Создайте приглашение и передайте его лично. Друг откроет его в Ducky и вернёт код ответа. Сверьте ключи в профилях.</div>
 <h3>Почему сообщение в очереди?</h3><div class="bundle identity">Сервер доставки не подключён. Нажмите на статус под именем в чате и передайте пакет файлом или установите прямое соединение. Для звонка оба устройства должны оставаться на странице.</div>
 <p>Ducky для браузера. Независимого аудита безопасности пока нет.</p></div>
@@ -193,9 +207,6 @@
 </form></dialog>
 <dialog id="spacePicker" aria-labelledby="spaceTitle"><h2 id="spaceTitle">Секретное пространство</h2><p>Выберите чат. Остальные останутся закрыты. Выбор скроется через 30 секунд.</p><div id="members" class="bundle"></div><button data-close>Закрыть</button></dialog>
 
-<dialog id="voiceNote" aria-label="Голосовое сообщение"><h2 id="voiceTitle">Голосовое сообщение</h2><p id="voiceHint" role="status"></p>
-<canvas id="levels" width="580" height="108"></canvas>
-<div class="voiceTools"><button id="voiceCancel">Отмена</button><button id="voicePause">Пауза</button><button id="voiceStop">Готово</button><button id="voicePlay">Слушать</button><button id="voiceSend">Отправить</button></div></dialog>
 <dialog id="recorder" aria-label="Запись кружка">
 <div id="lens"><svg class="ring" viewBox="0 0 100 100"><circle pathLength="100" cx="50" cy="50" r="49"/></svg><video id="preview" hidden playsinline muted></video><button id="watch" hidden aria-label="Воспроизвести">▶</button></div>
 <p id="recHint" role="status"></p>

@@ -1,4 +1,4 @@
-import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=brook1'
+import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=ripple2'
 // WebRTC handles DTLS-SRTP. Send SDP only through authenticated MLS events.
 // One peer connection per endpoint. Non-trickle ICE keeps SDP atomic.
 class DuckyPeer {
@@ -268,7 +268,7 @@ function appearance(){
   resetIdle()
 }
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(state())appearance()})
-const switches=['idle','previews','files_only','shield','reject_calls','theme','accent','compact','large']
+const switches=['release_send','idle','previews','files_only','shield','reject_calls','theme','accent','compact','large']
 function options(){
   $('maximum').checked=state().privacy.maximum
   const p=prefs()
@@ -520,9 +520,12 @@ function waveform(canvas,values,ratio=0){
   const g=canvas.getContext('2d'),h=canvas.height,step=canvas.width/values.length
   g.clearRect(0,0,canvas.width,h)
   g.lineWidth=step*.55;g.lineCap='round'
+  const mark=Math.max(0,Math.min(1,ratio||0))
+  const ink=g.createLinearGradient(0,0,canvas.width,0)
+  ink.addColorStop(mark,'#168bf3');ink.addColorStop(mark,'#8094ab')
+  g.strokeStyle=ink
   for(let i=0;i<values.length;i++){
     const half=Math.max(1,Math.min(.44,values[i])*h),x=(i+.5)*step
-    g.strokeStyle=i<ratio*values.length?'#168bf3':'#8094ab'
     g.beginPath();g.moveTo(x,h/2-half);g.lineTo(x,h/2+half);g.stroke()
   }
 }
@@ -575,35 +578,103 @@ function showVoice(row,url,sealed,clip,id){
   }
   update()
 }
+function compactLevels(history){
+  return Array.from({length:40},(_,i)=>{
+    const start=Math.floor(i*history.length/40)
+    const end=Math.max(start+1,Math.floor((i+1)*history.length/40))
+    return Math.min(255,Math.round(Math.max(0,...history.slice(start,end))*510))
+  })
+}
+function inputMeter(ctx,stream){
+  const analyser=ctx.createAnalyser()
+  analyser.fftSize=1024
+  ctx.createMediaStreamSource(stream).connect(analyser)
+  const samples=new Float32Array(analyser.fftSize)
+  return ()=>{
+    analyser.getFloatTimeDomainData(samples)
+    let energy=0
+    for(const n of samples)energy+=n*n
+    return Math.min(.45,Math.pow(energy/samples.length,.31)*1.25)
+  }
+}
 function endInput(t){
   if(t.started!=null){t.spent=elapsed(t);t.started=null}
-  clearInterval(t.timer)
+  clearInterval(t.timer);cancelAnimationFrame(t.frame)
   if(t.rec&&t.rec.state!=='inactive')t.rec.stop()
   t.stream?.getTracks().forEach(track=>track.stop())
   if(t.ctx){t.ctx.close().catch(()=>{});t.ctx=null}
 }
+let press=null,pressTimer
+const note=$('voiceNote')
 function dropVoice(){
+  clearTimeout(pressTimer);press=null
   const t=voiceTask;voiceTask=null
-  if(t){
-    endInput(t)
-    if(t.audio){t.audio.pause();URL.revokeObjectURL(t.audio.src)}
-  }
-  $('voiceNote').close()
+  if(!t)return
+  $('previewSeek').oninput=null
+  endInput(t)
+  if(t.audio){t.audio.pause();URL.revokeObjectURL(t.audio.src)}
+  for(const node of [$('composer'),$('thread'),$('chat').querySelector('.contact')])node.inert=false
+  note.hidden=true;note.className=''
+  $('voiceTitle').textContent=$('voiceHint').textContent=''
+  $('levels').getContext('2d').clearRect(0,0,560,84)
+  previews()
 }
 click('voiceCancel',dropVoice)
-$('voiceNote').oncancel=dropVoice
-click('speak',async()=>{
-  if(!current()||voiceTask||mode||field.value||call||capture||document.hidden)return
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&voiceTask)dropVoice()})
+const mic=$('speak')
+mic.oncontextmenu=e=>e.preventDefault()
+mic.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0||voiceTask||mode||field.value)return
+  press={x:e.clientX,y:e.clientY,id:e.pointerId,chat:active}
+  mic.setPointerCapture(e.pointerId)
+  pressTimer=setTimeout(()=>{
+    if(press&&press.chat===active){press.started=true;startVoice(true)}
+  },220)
+}
+mic.onclick=e=>{if(e.detail===0&&!voiceTask)startVoice(false)}
+document.addEventListener('pointermove',e=>{
+  if(!press||press.id!==e.pointerId)return
+  const dx=press.x-e.clientX,dy=press.y-e.clientY
+  if(dx>78&&dx>dy){dropVoice();return}
+  if(!press.started||!voiceTask)return
+  if(dy>65){
+    press=null;voiceTask.held=false;note.classList.remove('held');$('composer').inert=true
+    $('voiceHint').textContent='Без рук · квадрат — прослушать'
+  }else if(!reduceMotion.matches){
+    note.style.setProperty('--micX',-Math.max(0,dx)+'px')
+    note.style.setProperty('--micY',-Math.max(0,dy)+'px')
+  }
+},true)
+for(const event of ['pointerup','pointercancel'])document.addEventListener(event,e=>{
+  if(!press||press.id!==e.pointerId)return
+  const p=press;press=null;clearTimeout(pressTimer)
+  if(event==='pointercancel'||p.chat!==active||p.x-e.clientX>78)return dropVoice()
+  if(!p.started){startVoice(false);return}
+  const t=voiceTask
+  if(!t?.held||t.rec?.state!=='recording'||document.hidden)return dropVoice()
+  t.auto=t.quick&&elapsed(t)>=.5
+  endInput(t)
+},true)
+async function startVoice(held){
+  if(!current()||current().locked||voiceTask||mode||field.value||call||capture||document.hidden)return
   quietAudio();collapseClip()
-  const t=voiceTask={id:active,spent:0}
-  $('voiceTitle').textContent='Голосовое сообщение'
+  const quick=held&&prefs().release_send&&!state().privacy.maximum&&!current().protected&&!current().dial
+  const t=voiceTask={id:active,spent:0,held,quick}
+  previews()
+  note.className=held?'held':''
+  note.style.removeProperty('--pulse')
+  note.style.removeProperty('--micX');note.style.removeProperty('--micY')
+  $('voiceTitle').textContent='0:00,0'
   $('voiceHint').textContent='Доступ к микрофону…'
-  for(const id of ['voicePause','voiceStop','voiceSend','voicePlay'])hide(id,true)
-  $('voicePause').textContent='Пауза';$('voicePlay').textContent='Слушать'
+  for(const id of ['voicePause','voiceStop','voiceSend','voicePlay','previewSeek'])hide(id,true)
+  $('voicePlay').setAttribute('aria-label','Слушать')
+  $('voicePause').setAttribute('aria-label','Приостановить запись')
   $('voiceSend').disabled=false
-  const levels=new Float32Array(58)
+  const levels=new Float32Array(48)
   waveform($('levels'),levels)
-  modal('voiceNote')
+  note.hidden=false
+  $('thread').inert=true;$('chat').querySelector('.contact').inert=true
+  if(!held)$('composer').inert=true
   try{
     const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(m=>MediaRecorder.isTypeSupported(m))
     if(!mime)throw Error()
@@ -613,10 +684,7 @@ click('speak',async()=>{
     const stream=await navigator.mediaDevices.getUserMedia({audio:true})
     if(t!==voiceTask||document.hidden){stream.getTracks().forEach(track=>track.stop());return}
     t.stream=stream
-    const analyser=t.ctx.createAnalyser()
-    analyser.fftSize=512
-    t.ctx.createMediaStreamSource(stream).connect(analyser)
-    const samples=new Float32Array(512),parts=[],history=[]
+    const sample=inputMeter(t.ctx,stream),parts=[],history=[]
     let bytes=0
     const rec=t.rec=new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:48000})
     rec.ondataavailable=e=>{
@@ -627,52 +695,72 @@ click('speak',async()=>{
     rec.onstop=()=>{
       endInput(t)
       if(t!==voiceTask)return
+      press=null;note.className='reviewing';$('composer').inert=true
       hide('voicePause',true);hide('voiceStop',true)
-      if(!bytes||bytes>635000||elapsed(t)<.35){$('voiceHint').textContent='Запишите заново, от 1 до 60 секунд.';return}
-      t.peaks=Array.from({length:40},(_,i)=>{
-        const start=Math.floor(i*history.length/40)
-        const end=Math.max(start+1,Math.floor((i+1)*history.length/40))
-        return Math.min(255,Math.round(Math.max(0,...history.slice(start,end))*510))
-      })
+      if(!bytes||bytes>635000||elapsed(t)<.35){hide('voiceSend',true);$('voiceHint').textContent='Запишите заново, от 1 до 60 секунд.';return}
+      t.peaks=compactLevels(history)
       t.duration_ms=Math.min(61000,Math.round(elapsed(t)*1000))
       t.blob=new Blob(parts,{type:mime.split(';')[0]})
-      waveform($('levels'),levels)
+      const shape=t.peaks.map(n=>n/510)
       t.audio=new Audio(URL.createObjectURL(t.blob))
-      t.audio.onpause=()=>$('voicePlay').textContent='Слушать'
-      t.audio.ontimeupdate=()=>{if(t===voiceTask)waveform($('levels'),levels,t.audio.currentTime/elapsed(t))}
-      $('voiceHint').textContent='Прослушайте перед отправкой'
-      hide('voicePlay',false);hide('voiceSend',false)
+      const seek=$('previewSeek'),a=t.audio
+      function draw(){
+        if(t!==voiceTask)return
+        const pos=a.currentTime/(Number.isFinite(a.duration)&&a.duration>0?a.duration:t.spent)
+        seek.value=Math.round(1000*pos)
+        waveform($('levels'),shape,pos)
+        $('voiceTitle').textContent=clock(a.paused&&!a.currentTime?Math.ceil(t.spent):a.currentTime)
+        if(!a.paused&&!reduceMotion.matches)t.frame=requestAnimationFrame(draw)
+      }
+      a.onplay=()=>{if(t===voiceTask){note.classList.add('listening');$('voicePlay').setAttribute('aria-label','Пауза');draw()}}
+      a.onpause=()=>{if(t===voiceTask){note.classList.remove('listening');$('voicePlay').setAttribute('aria-label','Слушать');cancelAnimationFrame(t.frame);draw()}}
+      a.ontimeupdate=()=>{if(a.paused||reduceMotion.matches)draw()}
+      a.ondurationchange=()=>{if(t===voiceTask)seek.disabled=!Number.isFinite(a.duration)}
+      seek.disabled=true
+      seek.oninput=()=>{if(Number.isFinite(a.duration))a.currentTime=a.duration*seek.value/1000}
+      draw();$('voiceHint').textContent='Прослушайте перед отправкой'
+      hide('voicePlay',false);hide('voiceSend',false);hide('previewSeek',false)
+      if(t.auto)sendVoice()
     }
-    rec.start(500);t.started=performance.now()
-    hide('voiceStop',false);hide('voicePause',false)
-    $('voiceHint').textContent='Запись · до 1 минуты'
+    rec.start(350);t.started=performance.now()
+    hide('voiceStop',false);hide('voicePause',false);hide('voiceSend',false)
+    $('voiceHint').textContent=t.held?'← Отмена · отпустите для '+(quick?'отправки':'прослушивания'):'Без рук · квадрат — прослушать'
+    let envelope=0
     t.timer=setInterval(()=>{
       if(rec.state!=='recording')return
-      analyser.getFloatTimeDomainData(samples)
-      levels.copyWithin(0,1);levels[57]=Math.max(...samples.map(Math.abs));history.push(levels[57])
-      if(!reduceMotion.matches)waveform($('levels'),levels)
-      $('voiceTitle').textContent=clock(elapsed(t))
-      if(elapsed(t)>=60)endInput(t)
-    },80)
+      envelope=Math.max(sample(),envelope*.83)
+      history.push(envelope)
+      levels.copyWithin(0,1);levels[47]=envelope
+      if(!reduceMotion.matches){
+        waveform($('levels'),levels,1)
+        note.style.setProperty('--pulse',String(1+envelope*.7))
+      }
+      const time=elapsed(t)
+      $('voiceTitle').textContent=clock(time)+','+Math.floor(time*10)%10
+      if(time>=60)endInput(t)
+    },40)
   }catch{if(t===voiceTask){dropVoice();say('Проверьте доступ к микрофону и поддержку аудиозаписи.')}}
-})
+}
 click('voicePause',()=>{
   const t=voiceTask,rec=t.rec
   const pause=rec.state==='recording'
   if(pause){t.spent=elapsed(t);t.started=null;rec.pause()}
   else{t.started=performance.now();rec.resume()}
-  $('voiceHint').textContent=pause?'Пауза · микрофон включён':'Запись · до 1 минуты'
-  $('voicePause').textContent=pause?'Продолжить':'Пауза'
+  note.classList.toggle('onPause',pause)
+  $('voiceHint').textContent=pause?'Пауза · микрофон включён':'Без рук · квадрат — прослушать'
+  $('voicePause').setAttribute('aria-label',pause?'Продолжить запись':'Приостановить запись')
 })
 click('voiceStop',()=>endInput(voiceTask))
 click('voicePlay',async()=>{
   const a=voiceTask.audio
-  if(a.paused){await a.play();$('voicePlay').textContent='Пауза'}
+  if(a.paused)await a.play()
   else a.pause()
 })
-click('voiceSend',async()=>{
+click('voiceSend',sendVoice)
+async function sendVoice(){
   const t=voiceTask
-  if(!t?.blob||active!==t.id||t.sending)return
+  if(!t||active!==t.id||t.sending||document.hidden)return
+  if(!t.blob){if(t.rec?.state!=='inactive'){t.auto=true;endInput(t)}return}
   $('voiceSend').disabled=t.sending=true;t.audio.pause()
   try{
     const data=await encodeBlob(t.blob)
@@ -683,7 +771,7 @@ click('voiceSend',async()=>{
   }catch{
     if(t===voiceTask){$('voiceHint').textContent='Не отправлено. Проверьте очередь и память.';t.sending=$('voiceSend').disabled=false}
   }
-})
+}
 
 function avatar(node,c){
   node.className=c.id===me()?'saved':c.id===scratchID?'labIcon':'face'+(parseInt(c.id[0],16)%5)
@@ -1336,7 +1424,7 @@ const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 function previews(){
   for(const v of visibleClips){
     if(v===focusClip?.video)continue
-    if(document.hidden||capture||call||current()?.protected||reduceMotion.matches||focusClip)v.pause()
+    if(document.hidden||capture||voiceTask||call||current()?.protected||reduceMotion.matches||focusClip)v.pause()
     else v.play().catch(()=>{})
   }
 }
@@ -1359,6 +1447,8 @@ function collapseClip(){
     video.removeAttribute('src');video.load()
     b.setAttribute('aria-label','Открыть кружок со звуком')
   }
+  $('clipSeek').oninput=null;$('clipSeek').value=0;$('played').value=0
+  $('clipWave').getContext('2d').clearRect(0,0,480,50)
   $('clipName').textContent=''
   b.classList.remove('expanded')
   hide('player',true);previews()
@@ -1416,36 +1506,80 @@ function showClip(row,line){
   }
   const ring=$('lens').querySelector('.ring').cloneNode(true)
   const duration=el('span','','duration')
-  const update=()=>{
-    const total=video.duration,known=Number.isFinite(total)&&total>0
-    const expanded=focusClip?.video===video
-    duration.textContent=known?clock(Math.ceil(Math.max(0,expanded?total-video.currentTime:total))):'Кружок'
+  const levels=line.clip.peaks?.map(n=>n/510)
+  const totalTime=()=>Number.isFinite(video.duration)&&video.duration>0?video.duration:(line.clip.duration_ms||0)/1000
+  const timeline=$('clipSeek')
+  let frame,drag=null,longPress,held=false
+  function update(){
+    const total=totalTime(),expanded=focusClip?.video===video
+    const label=total?clock(Math.ceil(Math.max(0,expanded?total-video.currentTime:total))):'Кружок'
+    if(duration.textContent!==label)duration.textContent=label
     if(expanded){
-      const fraction=known?video.currentTime/total:0
+      const fraction=total?Math.min(1,video.currentTime/total):0
       progress(ring,fraction);$('played').value=fraction
+      timeline.value=Math.round(fraction*1000)
+      timeline.disabled=!total
+      waveform($('clipWave'),levels||new Float32Array(60),fraction)
       $('toggleClip').classList.toggle('paused',video.paused)
       $('toggleClip').setAttribute('aria-label',video.paused?'Продолжить':'Пауза')
     }
     b.classList.toggle('playing',!video.paused)
   }
-  video.ontimeupdate=video.ondurationchange=video.onplay=video.onpause=update
-  video.onended=()=>{if(focusClip?.video===video)collapseClip()}
+  function draw(){
+    if(focusClip?.video!==video)return
+    update()
+    if(!video.paused&&!reduceMotion.matches)frame=requestAnimationFrame(draw)
+  }
+  function seek(f){
+    if(focusClip?.video!==video||!totalTime())return
+    video.currentTime=Math.max(0,Math.min(totalTime()-.02,totalTime()*f))
+    update()
+  }
+  function position(e){
+    const rect=b.getBoundingClientRect()
+    const x=(e.clientX-rect.left)/rect.width-.5,y=(e.clientY-rect.top)/rect.height-.5
+    return {radius:Math.hypot(x,y),fraction:(1+Math.atan2(x,-y)/(Math.PI*2))%1}
+  }
+  video.ontimeupdate=video.ondurationchange=video.onseeked=update
+  video.onplay=()=>{cancelAnimationFrame(frame);update();draw()}
+  video.onpause=()=>{cancelAnimationFrame(frame);update()}
+  video.onended=()=>{if(focusClip?.video===video&&!drag)collapseClip()}
   b.append(video,ring);row.append(duration,b);update()
   inView.observe(video)
-  let longPress,held=false
-  b.onpointerdown=()=>{
+  b.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return
     held=false
+    const point=position(e)
+    if(focusClip?.video===video&&point.radius>=.38&&totalTime()){
+      held=true;drag={id:e.pointerId,resume:!video.paused}
+      b.setPointerCapture(e.pointerId)
+      video.pause();b.classList.add('scrubbing');seek(point.fraction)
+      return
+    }
     longPress=setTimeout(()=>{if(b.isConnected){held=true;video.pause();actions(line)}},480)
   }
-  b.onpointerup=b.onpointercancel=b.onpointerleave=()=>clearTimeout(longPress)
-  b.onkeydown=e=>e.stopPropagation()
+  b.onpointermove=e=>{
+    if(drag?.id!==e.pointerId)return
+    const point=position(e)
+    if(point.radius>.18)seek(point.fraction)
+  }
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{
+    clearTimeout(longPress)
+    if(drag?.id!==e.pointerId)return
+    const resume=drag.resume
+    drag=null;b.classList.remove('scrubbing')
+    if(resume&&e.type==='pointerup'&&focusClip?.video===video&&!document.hidden)video.play().catch(()=>{})
+  }
+  b.onpointerleave=()=>clearTimeout(longPress)
+  b.onkeydown=e=>{held=false;e.stopPropagation()}
   b.onclick=e=>{
     e.stopPropagation()
-    if(held){held=false;return}
+    if(held&&e.detail){held=false;return}
     quietAudio()
     if(focusClip?.video!==video){
       collapseClip()
       focusClip={video,b,row,url,id:line.id,chat:active}
+      timeline.oninput=()=>seek(timeline.value/1000)
       previews()
       if(sealed){video.src=url;b.setAttribute('aria-label','Пауза или продолжение')}
       video.loop=false;video.currentTime=0;video.muted=false
@@ -1455,6 +1589,7 @@ function showClip(row,line){
       const reveal=()=>{if(focusClip?.video===video)row.scrollIntoView({block:'nearest'})}
       reveal();b.ontransitionend=reveal
     }else if(!video.paused){video.pause();return}
+    cancelAnimationFrame(frame);draw()
     video.play().catch(err=>{
       if(err.name!=='AbortError'&&focusClip?.video===video){collapseClip();say('Не удалось воспроизвести кружок.')}
     })
@@ -1470,6 +1605,7 @@ function elapsed(c){
 }
 function stopTracks(c){
   clearInterval(c.timer);cancelAnimationFrame(c.frame)
+  if(c.ctx){c.ctx.close().catch(()=>{});c.ctx=null}
   if(c.started!=null){c.spent=elapsed(c);c.started=null}
   if(c.rec&&c.rec.state!=='inactive')c.rec.stop()
   for(const stream of [c.stream,c.camera,c.output])stream?.getTracks().forEach(t=>t.stop())
@@ -1560,7 +1696,7 @@ function maskedStream(c,v){
   return c.output
 }
 async function openLens(){
-  if(capture||call||document.hidden||!current()||current().locked)return
+  if(capture||voiceTask||call||document.hidden||!current()||current().locked)return
   if(!window.MediaRecorder||!navigator.mediaDevices||!HTMLCanvasElement.prototype.captureStream)return say('Браузер не поддерживает запись с обрезкой кадра.')
   if(field.value||mode)return say('Завершите редактирование текста перед записью.')
   quietAudio()
@@ -1572,9 +1708,12 @@ async function openLens(){
   $('pauseClip').setAttribute('aria-label','Пауза')
   progress($('lens'),0)
   $('elapsed').textContent='0:00,00'
-  $('recHint').textContent='Камера и микрофон · до 15 секунд'
+  $('recHint').textContent='До минуты · зависит от размера'
   modal('recorder')
   try{
+    if(window.AudioContext){
+      try{c.ctx=new AudioContext();c.ctx.resume().catch(()=>{})}catch{}
+    }
     const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:{...cameraOptions,facingMode:'user'}})
     if(c!==capture||document.hidden){stream.getTracks().forEach(t=>t.stop());return}
     c.stream=c.camera=stream;v.controls=false;v.muted=true;v.srcObject=stream;hide('preview',false)
@@ -1583,7 +1722,9 @@ async function openLens(){
     const type=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))
     if(!type)throw Error('codec')
     const rec=c.rec=new MediaRecorder(maskedStream(c,v),{mimeType:type,videoBitsPerSecond:215000,audioBitsPerSecond:32000})
-    const chunks=[]
+    const chunks=[],history=[]
+    let sample
+    if(c.ctx)try{sample=inputMeter(c.ctx,stream)}catch{}
     let size=0
     rec.ondataavailable=e=>{
       chunks.push(e.data);size+=e.data.size
@@ -1595,12 +1736,13 @@ async function openLens(){
       if(c!==capture)return
       $('recorder').classList.add('review')
       hide('retake',false)
-      if(!size||size>635000||c.spent<.35){hide('sendclip',true);$('recHint').textContent='Запишите заново · от 1 до 15 секунд';return}
+      if(!size||size>635000||c.spent<.35){hide('sendclip',true);$('recHint').textContent='Запишите заново · от 1 до 60 секунд';return}
       c.blob=new Blob(chunks,{type:type.split(';')[0]})
       c.url=URL.createObjectURL(c.blob)
       v.pause();v.muted=false;v.srcObject=null;v.src=c.url
       hide('watch',false)
       c.length=c.spent
+      if(history.length)c.wave={peaks:compactLevels(history),duration_ms:Math.min(61000,Math.round(c.length*1000))}
       progress($('lens'),0)
       $('recHint').textContent=''
       $('sendclip').disabled=false
@@ -1615,10 +1757,11 @@ async function openLens(){
     }).catch(()=>{})
     $('recHint').textContent=holding?'← Отмена · ↑ Без рук · Отпустите для просмотра':''
     c.timer=setInterval(()=>{
+      if(sample&&rec.state==='recording'&&c.ctx?.state==='running')history.push(sample())
       const sec=elapsed(c)
-      progress($('lens'),sec/15)
+      progress($('lens'),sec/60)
       $('elapsed').textContent=clock(sec)+','+String(Math.floor(sec*100)%100).padStart(2,'0')
-      if(sec>=15)stopTracks(c)
+      if(sec>=60)stopTracks(c)
     },40)
   }catch{if(c===capture){discardClip();say('Проверьте разрешения камеры, микрофона и поддержку видеозаписи.')}}
 }
@@ -1657,7 +1800,7 @@ async function sendRecording(c){
   try{
     const data=await encodeBlob(c.blob)
     if(c!==capture||c.id!==active||document.hidden)return
-    await command('send',{id:c.id,text:'Видеосообщение',clip:{mime:c.blob.type,data}})
+    await command('send',{id:c.id,text:'Видеосообщение',clip:{mime:c.blob.type,data,...c.wave}})
     if(c===capture)discardClip()
     render();pump()
   }catch{
