@@ -257,3 +257,35 @@ dialog::backdrop{background:#15151766;backdrop-filter:blur(5px)}
 @media(min-width:680px){main{box-shadow:0 0 0 1px var(--line)}}
 @media(max-width:350px){#chat .contact button{padding:6px}#chat .contact svg{width:20px}#gate img{width:72px;height:72px}.row small{font-size:13px}}
 @media(prefers-reduced-motion:no-preference){#chat:not([hidden]){animation:arrive .2s ease-out}@keyframes arrive{from{opacity:.65;transform:translateX(9px)}to{opacity:1;transform:none}}}
+body.dark.oled,body.dark.oled #thread{--surface:#000;--bg:#000;background:#000}
+body[data-accent=blue]{--accent:#1768cd;--brand:#217bf5;--out:#1664cc}
+body[data-accent=indigo]{--accent:#6555d3;--brand:#7965f7;--out:#5748c4}
+body[data-accent=teal]{--accent:#007e75;--brand:#09978a;--out:#00786f}
+body[data-accent=pink]{--accent:#c62a60;--brand:#ec4775;--out:#c52c59}
+body.dark[data-accent]{--accent:color-mix(in srgb,var(--brand),white 35%)}
+.compact .row{padding:6px 0}.compact .row b{width:44px;height:44px}
+.large #messages>div,.large #composer textarea{font-size:20px}
+#account{padding:0 16px 16px;background:var(--paper);width:460px}
+#account .bar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--paper);z-index:1}
+.bar h2{margin:0;font-size:24px}
+#account .bar button{background:none;width:auto;margin:4px 0}
+#account details,#optionSearch,.optiongroup{border-radius:15px;padding:12px 14px;margin:10px 0;background:var(--surface)}
+#account summary{font-size:17px;font-weight:600}
+.optiongroup h3{margin:3px 0 6px;font-size:14px;color:var(--sub)}
+.optiongroup label{min-height:46px;justify-content:space-between;border-bottom:1px solid var(--line);margin:0;font-size:16px}
+.optiongroup select{width:auto;max-width:52%;font-size:15px;padding:7px;border:0;background:none;color:var(--accent)}
+#account input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;border:0;border-radius:20px;width:46px;height:28px;padding:3px;background:var(--line);margin:0}
+#account input[type=checkbox]:checked{background:#279c56}
+#account input[type=checkbox]:before{content:'';display:block;width:22px;height:22px;background:white;border-radius:50%;box-shadow:0 1px 4px #0002}
+#account input:checked:before{transform:translateX(18px)}
+#account p,#verification p{font-size:13px;margin:10px 0 0;line-height:1.4}
+#erase{color:#d73535}
+#symbols{font-size:clamp(18px,5vw,23px);white-space:pre;text-align:center;line-height:1.5}
+#fingerprints{white-space:pre-wrap;overflow-wrap:anywhere;font:12px monospace}
+#verification details{margin:10px auto}
+#messages.shield,#messages.shield *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#composer #attach{order:1;color:var(--sub);background:none}
+#composer textarea{min-width:0}
+.still,#sample{width:min(65vw,280px);display:block;margin:auto;max-height:45dvh;object-fit:contain;border-radius:16px}
+#sample{width:100%}
+#hint #trychat{display:block;background:none;color:var(--accent);margin:4px auto}#messages time span{font-variant-numeric:tabular-nums}

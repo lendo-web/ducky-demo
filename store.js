@@ -1,13 +1,14 @@
-import init,{browser_step} from './veil_client.js?v=round1'
+import init,{browser_step} from './veil_client.js?v=iris2'
 
 let db, account, generation=0, queue=Promise.resolve()
 export const state=()=>account?.result.view
 export const epoch=()=>generation
+export const vaultSize=()=>account.result.vault.length
 export function lock(){generation++;account=null}
 
 export async function start(){
   if(location.protocol!=='https:'||!crypto.subtle)throw Error('HTTPS')
-  await init({module_or_path:'./veil_client_bg.wasm?v=round1'})
+  await init({module_or_path:'./veil_client_bg.wasm?v=iris2'})
   const r=indexedDB.open('ducky',1)
   r.onupgradeneeded=()=>r.result.createObjectStore('vault')
   db=await new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=no})
@@ -49,6 +50,7 @@ export async function unlock(pass,creating,name,email){
         a.result=JSON.parse(browser_step(JSON.stringify({key,command,vault:a.result.vault})))
       }
       await change({op:'profile',name,email})
+      await change({op:'settings',preferences:{...a.result.view.preferences,accent:'orange'}})
     }else{
       const result=JSON.parse(browser_step(JSON.stringify({key,command:{op:'open'},vault:row.vault})))
       const p=result.view.profile

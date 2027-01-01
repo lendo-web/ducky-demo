@@ -3,10 +3,10 @@
 <head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; media-src blob:; img-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; media-src blob:; img-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
 <link rel="icon" href="./ducky.svg"><link rel="apple-touch-icon" href="./apple.png"><title>Ducky · Личный чат</title>
-<link rel="stylesheet" href="./style.css?v=round1">
-<script type="module" src="./app.js?v=round1"></script>
+<link rel="stylesheet" href="./style.css?v=iris2">
+<script type="module" src="./app.js?v=iris2"></script>
 </head><body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
 <symbol id="phone" viewBox="0 0 24 24"><path d="M7 3H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-4l-5-2-2 2a15 15 0 0 1-6-6l2-2-2-5z"/></symbol>
@@ -41,7 +41,7 @@
 <div class="top"><h1>Чаты</h1><button id="add" aria-label="Добавить"><svg><use href="#compose"/></svg></button></div>
 <form id="lookup" autocomplete="off"><svg><use href="#find"/></svg><input id="filter" type="text" enterkeyhint="search" placeholder="Поиск" aria-label="Поиск" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"><button aria-label="Искать" type="submit">↵</button></form>
 <div id="list"></div>
-<div id="hint"><img src="./ducky.svg" alt=""><h2>Начните переписку</h2><p>Пригласите человека с другого устройства или примите его приглашение.</p><button id="join">Связать устройства</button></div>
+<div id="hint"><img src="./ducky.svg" alt=""><h2>Начните переписку</h2><p>Пригласите человека с другого устройства или примите его приглашение.</p><button id="join">Связать устройства</button><button id="trychat">Открыть тестовый чат</button></div>
 </section>
 <section id="chat" hidden>
 <div class="contact"><button id="back" aria-label="Назад">‹</button><div class="person"><h1 id="name"></h1><small id="status"></small></div>
@@ -54,13 +54,36 @@
 <div id="empty">Здесь пока нет сообщений</div><button id="reveal" hidden>Открыть по фразе</button><div id="messages"></div></div>
 
 <div id="context" hidden><span></span><button id="cancel" aria-label="Отменить">×</button></div>
-<form id="composer"><button type="button" id="search" aria-label="Поиск"><svg><use href="#find"/></svg></button><button id="record" type="button" aria-label="Записать кружок"><svg><use href="#round"/></svg></button><textarea aria-label="Текст сообщения" rows="1" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Сообщение" maxlength="4096" disabled></textarea><button type="submit" disabled aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button></form>
+<form id="composer"><button type="button" id="search" aria-label="Поиск"><svg><use href="#find"/></svg></button><button id="attach" type="button" aria-label="Фото"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><circle cx="8" cy="9" r="2"/><path d="m4 19 6-6 3 3 4-5 5 5"/></svg></button><button id="record" type="button" aria-label="Записать кружок"><svg><use href="#round"/></svg></button><textarea aria-label="Текст сообщения" rows="1" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Сообщение" maxlength="4096" disabled></textarea><button type="submit" disabled aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button></form>
 </section>
 
 <div id="note" role="status"></div>
-<footer hidden><button id="contacts"><svg><use href="#people"/></svg>Контакты</button><button id="calls"><svg><use href="#phone"/></svg>Звонки</button><button id="chats"><svg><use href="#bubble"/></svg>Чаты</button><button id="profile"><svg><use href="#profileIcon"/></svg>Профиль</button></footer>
+<footer hidden><button id="contacts"><svg><use href="#people"/></svg>Контакты</button><button id="calls"><svg><use href="#phone"/></svg>Звонки</button><button id="chats"><svg><use href="#bubble"/></svg>Чаты</button><button id="profile"><svg><use href="#profileIcon"/></svg>Настройки</button></footer>
 </main>
-<dialog id="account"><h2>Мой профиль</h2><p id="who"></p><button id="dark">Сменить тему</button><p>Вход по имени или почте доступен только здесь. Почта не подтверждается и не отправляется. Восстановления нет.</p><p>Мой ключ Ed25519</p><small id="pubkey"></small><button data-close>Готово</button></dialog>
+<dialog id="account">
+<div class="bar"><h2>Настройки</h2><button data-close>Готово</button></div>
+<input type="search" id="optionSearch" placeholder="Поиск настроек" aria-label="Поиск настроек" autocomplete="off">
+<details><summary id="who"></summary><p id="mail"></p><p>Имя и почта действуют на этом устройстве. Восстановления нет.</p><p>Ваш ключ Ed25519</p><small id="pubkey"></small></details>
+<div class="optiongroup"><h3>Конфиденциальность</h3>
+<label>Автоблокировка<select id="idle"><option value="30">30 секунд</option><option value="10">10 секунд</option><option value="60">1 минута</option><option value="180">3 минуты</option><option value="300">5 минут</option></select></label>
+<label>Запретить копирование<input type="checkbox" id="shield"></label>
+<label>Отклонять входящие звонки<input type="checkbox" id="reject_calls"></label>
+<p>В секретных чатах запрет копирования включён всегда. Safari допускает снимки экрана. Прямые звонки раскрывают IP собеседнику.</p></div>
+<div class="optiongroup"><h3>Данные и сеть</h3>
+<label>Только обмен файлами<input type="checkbox" id="files_only"></label>
+<p>Отключает прямые соединения и звонки. Передавайте зашифрованные пакеты файлом или кодом. Сайт и сервис передачи по-прежнему видят ваши подключения.</p>
+<p id="usage"></p></div>
+<div class="optiongroup"><h3>Оформление</h3>
+<label>Тема<select id="theme"><option value="system">Системная</option><option value="light">Светлая</option><option value="dark">Тёмная</option><option value="oled">Чёрная</option></select></label>
+<label>Акцент<select id="accent"><option value="orange">Мандарин</option><option value="blue">Синий</option><option value="indigo">Индиго</option><option value="pink">Ягодный</option><option value="teal">Бирюзовый</option></select></label>
+<label>Крупный текст<input type="checkbox" id="large"></label>
+<label>Компактные чаты<input type="checkbox" id="compact"></label></div>
+<div class="optiongroup"><h3>Разработка</h3><button id="scratch"></button><button id="erase">Удалить тестовый чат</button><p>Отдельная зашифрованная история на этом устройстве. Без собеседника и отправки в сеть.</p></div>
+<p id="prefError" role="alert"></p>
+</dialog>
+<dialog id="photo"><h2>Фотография</h2><img id="sample" alt="Предпросмотр"><p id="pictureNote"></p><button id="sendphoto" class="primary">Отправить</button><button data-close>Отмена</button></dialog>
+<input id="filephoto" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+
 <dialog id="exchange">
 <h2>Обмен с контактом</h2>
 <p id="guide"></p>
@@ -79,13 +102,15 @@
 </dialog>
 <dialog id="settings">
 <h2>Настройки</h2>
-<label>Новые сообщения<select id="ttl"><option value="0">Хранить</option><option value="60">1 минута</option><option value="3600">1 час</option><option value="86400">Сутки</option><option value="604800">Неделя</option></select></label>
-<p>Таймер удаляет текст из чата. Собеседник может сохранить копию.</p>
-<button id="pin"></button><button id="unprotect">Снять кодовую фразу</button><p>Сверьте ключ с собеседником лично</p><p id="identity"></p><button data-close>Готово</button></dialog><dialog id="secret"><h2>Секретный чат</h2><p>Чат исчезнет из списка. Чтобы открыть, введите фразу в поиск и нажмите ↵. Ввод виден на экране. Защищается только местная история. Чат закроется после минуты бездействия или выхода из чата. У собеседника своя копия. Пока чат закрыт, приём приостановлен. Восстановления нет.</p>
+<label>Новые сообщения<select id="ttl"><option value="0">Хранить</option><option value="10">10 секунд</option><option value="60">1 минута</option><option value="3600">1 час</option><option value="86400">Сутки</option><option value="604800">Неделя</option></select></label>
+<p>Ваши новые сообщения, фото и кружки исчезнут через выбранное время с момента отправки. Собеседник может сохранить копию.</p>
+<button id="clearChat">Очистить историю на устройстве</button><button id="pin"></button><button id="unprotect">Снять кодовую фразу</button><p id="securityInfo"></p><p id="identity"></p><button data-close>Готово</button></dialog><dialog id="secret"><h2>Секретный чат</h2><p>Чат исчезнет из списка. Чтобы открыть, введите фразу в поиск и нажмите ↵. Ввод виден на экране. Защищается только местная история. Чат закроется после минуты или выхода из чата. У собеседника своя копия. Пока чат закрыт, приём приостановлен. Восстановления нет.</p>
 <form id="phrase"><input id="word" type="password" placeholder="Не менее 12 символов" required autocomplete="new-password" minlength="12"><input id="again" type="password" placeholder="Повторите фразу" autocomplete="new-password"><p id="warning" role="alert"></p><button class="primary" type="submit">Закрыть чат</button></form><button data-close>Отмена</button></dialog>
 <dialog id="actions"><h2>Сообщение</h2><div id="emojis"></div><button id="reply">Ответить</button><button id="edit">Изменить</button><button id="remove">Запросить удаление</button><p>Удаление не гарантирует, что у получателя нет копии.</p><button data-close>Назад</button></dialog>
 <dialog id="calling"><div id="screen"><video id="remote" autoplay playsinline></video><video id="local" autoplay playsinline muted></video></div>
-<h2 id="calltitle"></h2><p id="calltext"></p>
+<h2 id="calltitle"></h2><p id="calltext"></p><div id="verification" hidden>
+<div id="symbols"></div><p>Сверьте оба ряда с собеседником. При несовпадении завершите вызов.</p>
+<details><summary>Отпечатки DTLS · SHA-256</summary><small id="fingerprints"></small></details></div>
 <button id="accept" class="primary">Принять</button>
 <button id="play" hidden>Включить звук</button>
 <div id="controls" hidden><button id="mic">Выкл. микрофон</button><button id="cam">Выкл. камеру</button><button id="flip">Сменить камеру</button></div>

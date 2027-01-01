@@ -1,4 +1,4 @@
-import {start,unlock,change,state,epoch,lock} from './store.js?v=round1'
+import {start,unlock,change,state,epoch,lock,vaultSize} from './store.js?v=iris2'
 // WebRTC handles DTLS-SRTP. Send SDP only through authenticated MLS events.
 // One peer connection per endpoint. Non-trickle ICE keeps SDP atomic.
 class DuckyPeer {
@@ -123,8 +123,8 @@ const error=()=>say('Не удалось выполнить действие. П
 function click(id,fn){$(id).onclick=()=>Promise.resolve().then(fn).catch(error)}
 function submit(id,fn){$(id).onsubmit=event=>{event.preventDefault();Promise.resolve().then(fn).catch(error)}}
 function theme(v){
-  const dark=v==='dark'||(v==='system'&&matchMedia('(prefers-color-scheme:dark)').matches)
-  document.body.className=dark?'dark':'light'
+  const dark=v==='dark'||v==='oled'||(v==='system'&&matchMedia('(prefers-color-scheme:dark)').matches)
+  document.body.className=v==='oled'?'dark oled':dark?'dark':'light'
 }
 theme('system')
 function gate(){
@@ -143,7 +143,7 @@ function closeAll(){
 }
 function resetIdle(){
   clearTimeout(timer)
-  if(state())timer=setTimeout(()=>{if(call?.peer?.pc?.connectionState==='connected')resetIdle();else closeAll()},180000)
+  if(state())timer=setTimeout(()=>{if(call?.peer?.pc?.connectionState==='connected')resetIdle();else closeAll()},(prefs().idle||180)*1000)
 }
 window.addEventListener('storagefailure',closeAll)
 window.addEventListener('pagehide',()=>{if(state()){discardClip();disconnect();lock();document.body.replaceChildren()}})
@@ -153,7 +153,7 @@ document.addEventListener('visibilitychange',()=>{
   document.body.classList.toggle('covered',document.hidden)
   if(document.hidden){
     endCall(true)
-    discardClip()
+    discardClip();resetPicture()
     $('filter').value=''
     if(current()?.protected)home().catch(closeAll)
     $('phrase').reset()
@@ -172,7 +172,7 @@ submit('login',async()=>{
     creating=false;failures=retry=0
     $('login').reset();hide('gate',true)
     document.querySelector('header').hidden=false
-    theme(state().preferences.theme)
+    appearance()
     if(state().ack)await command('acked',{receipt:state().ack})
     resetIdle();await home()
   }catch{
@@ -181,34 +181,165 @@ submit('login',async()=>{
     say(creating?'Проверьте имя, почту и доступ к данным сайта.':'Проверьте имя или почту и пароль.')
   }finally{$('enter').disabled=false}
 })
-click('dark',async()=>{
-  const value=document.body.classList.contains('dark')?'light':'dark'
-  await command('settings',{preferences:{...state().preferences,theme:value}})
-  theme(value)
-})
+const scratchID='00000000-0000-0000-0000-000000000000'
+const localOnly=id=>id===me()||id===scratchID
+const prefs=()=>state().preferences
+function appearance(){
+  const p=prefs()
+  theme(p.theme)
+  document.body.dataset.accent=p.accent
+  for(const key of ['compact','large'])document.body.classList.toggle(key,p[key])
+  resetIdle()
+}
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(state())appearance()})
+const switches=['idle','files_only','shield','reject_calls','theme','accent','compact','large']
+function options(){
+  for(const k of switches){
+    const input=$(k)
+    if(input.type==='checkbox')input.checked=prefs()[k]
+    else input.value=prefs()[k]||(k==='idle'?180:'')
+  }
+  const lab=find(scratchID)
+  $('scratch').textContent=lab?'Открыть тестовый чат':'Создать тестовый чат'
+  hide('erase',!lab)
+}
+for(const k of switches)$(k).onchange=async e=>{
+  const input=e.target
+  const value=input.type==='checkbox'?input.checked:k==='idle'?Number(input.value):input.value
+  if(k==='files_only'&&value&&pc&&!confirm('Отключить прямую связь и удалить текущий код обмена из окна?')){options();return}
+  const panel=$('account')
+  panel.inert=true
+  try{
+    await command('settings',{preferences:{...prefs(),[k]:value}})
+    if(k==='files_only'&&value){
+      disconnect()
+      output=outputPeer=null
+      $('out').value=$('incoming').value=''
+    }
+    appearance();$('prefError').textContent=''
+  }catch{$('prefError').textContent='Не удалось сохранить'}
+  finally{panel.inert=false;if(state())options()}
+}
+$('optionSearch').oninput=()=>{
+  const q=$('optionSearch').value.trim().toLowerCase()
+  for(const n of document.querySelectorAll('#account .optiongroup,#account details'))n.hidden=!n.textContent.toLowerCase().includes(q)
+}
 click('profile',()=>{
   const p=state().profile
-  $('who').textContent='@'+p.name+(p.email?' · '+p.email:'')
+  $('account').querySelector('details').open=false
+  $('who').textContent='@'+p.name
+  $('mail').textContent=p.email||'Почта не указана'
+  $('usage').textContent='Размер зашифрованного профиля · '+(vaultSize()/1048576).toFixed(2)+' МБ'
   $('pubkey').textContent=state().identity
-  modal('account')
+  $('optionSearch').value='';$('optionSearch').oninput()
+  options();modal('account')
 })
+click('trychat',()=>$('scratch').click())
+click('scratch',async()=>{
+  if(!find(scratchID))await command('scratch',{enabled:true})
+  $('account').close()
+  calls=contacts=false
+  await openChat(scratchID)
+})
+click('erase',async()=>{
+  if(!confirm('Удалить тестовый чат со всей историей? Вернуть можно только пустой чат.'))return
+  await command('scratch',{enabled:false})
+  options();list()
+})
+for(const event of ['copy','cut','dragstart','contextmenu'])$('messages').addEventListener(event,e=>{
+  if(current()?.protected||prefs().shield)e.preventDefault()
+})
+
+// Encode prefixes of the negotiated fingerprints for display only.
+// Matrix emoji ordering. No additional key exchange or authentication protocol.
+const alphabet='🐶 🐱 🦁 🐎 🦄 🐷 🐘 🐰 🐼 🐓 🐧 🐢 🐟 🐙 🦋 🌷 🌳 🌵 🍄 🌏 🌙 ☁️ 🔥 🍌 🍎 🍓 🌽 🍕 🎂 ❤️ 😀 🤖 🎩 👓 🔧 🎅 👍 ☂️ ⌛ ⏰ 🎁 💡 📕 ✏️ 📎 ✂️ 🔒 🔑 🔨 ☎️ 🏁 🚂 🚲 ✈️ 🚀 🏆 ⚽ 🎸 🎺 🔔 ⚓ 🎧 📁 📌'.split(' ')
+function showFingerprints(pc){
+  const descriptions=[pc.currentLocalDescription,pc.currentRemoteDescription]
+  if(descriptions[0]?.type==='answer')descriptions.reverse()
+  const full=descriptions.map((d,i)=>{
+    if(d?.type!==(i?'answer':'offer'))throw Error('description')
+    const values=new Set([...d.sdp.matchAll(/^a=fingerprint:sha-256 ((?:[0-9a-f]{2}:){31}[0-9a-f]{2})\r?$/gim)].map(m=>m[1].toUpperCase()))
+    if(values.size!==1)throw Error('fingerprint')
+    return [...values][0]
+  })
+  const rows=full.map(fp=>{
+    const bits=fp.split(':').slice(0,6).map(h=>parseInt(h,16).toString(2).padStart(8,'0')).join('')
+    return bits.slice(0,42).match(/.{6}/g).map(b=>alphabet[parseInt(b,2)]).join(' ')
+  })
+  $('symbols').textContent=rows.join('\n')
+  $('fingerprints').textContent=full.join('\n\n')
+  hide('verification',false)
+}
+let picture=null
+function resetPicture(){
+  if(picture?.url)URL.revokeObjectURL(picture.url)
+  picture=null;$('sample').removeAttribute('src');$('filephoto').value=''
+  $('photo').close()
+}
+$('photo').onclose=resetPicture
+click('attach',()=>{if(!mode&&!field.value)$('filephoto').click();else say('Сначала завершите текст сообщения.')})
+$('filephoto').onchange=async()=>{
+  const file=$('filephoto').files[0],id=active
+  if(!file||!id)return
+  const task=picture={id}
+  let img
+  try{
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>16000000)throw Error()
+    img=await createImageBitmap(file)
+    if(img.width*img.height>40000000)throw Error()
+    const canvas=document.createElement('canvas')
+    const scale=Math.min(1,1280/Math.max(img.width,img.height))
+    canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale))
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height)
+    for(const q of [.86,.68,.48]){
+      task.blob=await new Promise(ok=>canvas.toBlob(ok,'image/jpeg',q))
+      if(task.blob?.size<=635000)break
+    }
+    if(!task.blob||task.blob.size>635000)throw Error()
+    if(picture!==task||active!==id||document.hidden)return
+    $('sample').src=task.url=URL.createObjectURL(task.blob)
+    $('pictureNote').textContent='JPEG · '+canvas.width+' × '+canvas.height+' · '+(current().lifetime?'Исчезнет через '+current().lifetime+' с':'Без таймера')+'. Получатель может сохранить копию.'
+    $('sendphoto').disabled=false;modal('photo')
+  }catch{if(task===picture){resetPicture();say('Выберите фото JPEG, PNG или WebP меньшего размера.')}}
+  finally{img?.close()}
+}
+click('sendphoto',async()=>{
+  const task=picture
+  if(!task?.blob||active!==task.id)return
+  $('sendphoto').disabled=true
+  try{
+    const data=await encodeBlob(task.blob)
+    if(task!==picture||active!==task.id)return
+    await command('send',{id:task.id,text:'Фото',clip:{mime:'image/jpeg',data}})
+    resetPicture();render();pump()
+  }catch{$('pictureNote').textContent='Не удалось отправить фото.';$('sendphoto').disabled=false}
+})
+async function encodeBlob(blob){
+  const bytes=new Uint8Array(await blob.arrayBuffer())
+  let raw=''
+  for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192))
+  return btoa(raw)
+}
+
 function list(){
   const q=$('filter').value.toLowerCase()
   $('list').replaceChildren()
   $('home').querySelector('h1').textContent=calls?'Звонки':contacts?'Контакты':'Чаты'
   for(const k of ['contacts','chats','calls'])$(k).classList.toggle('active',k===(calls?'calls':contacts?'contacts':'chats'))
-  const visible=state().chats.filter(c=>!c.protected&&c.id!==me())
+  const visible=state().chats.filter(c=>!c.protected&&!localOnly(c.id))
   hide('hint',!!visible.length||!!q)
+  hide('trychat',contacts||calls||!!find(scratchID))
   $('hint').querySelector('h2').textContent=calls?'Кому позвонить?':contacts?'Добавьте контакт':'Начните переписку'
   $('hint').querySelector('p').textContent=calls?'Свяжите устройства и установите прямое соединение.':'Передайте приглашение лично или примите код от друга.'
   for(const c of [...state().chats].sort((a,b)=>Number(b.pinned)-Number(a.pinned)||(b.messages.at(-1)?.time||0)-(a.messages.at(-1)?.time||0))){
-    if(c.protected||((contacts||calls)&&c.id===me()))continue
+    if(c.protected||((contacts||calls)&&localOnly(c.id)))continue
     if(q&&!title(c).toLowerCase().includes(q)&&(c.protected||!c.messages.some(l=>l.text.toLowerCase().includes(q))))continue
     const row=el('div','','row')
     row.tabIndex=0;row.setAttribute('role','button')
     row.onkeydown=e=>{if(e.key==='Enter'&&e.target===row)row.click()}
     const name=el('span',title(c))
-    const status=calls?(online(c.id)?'Аудио или видео':'Нужно подключиться'):c.draft?'Черновик':c.id===me()?'Личные заметки':!c.group?'Ждём ответ':online(c.id)?'Прямая связь':pending(c.id).length?'В очереди · '+pending(c.id).length:'Контакт сохранён'
+    const status=calls?(online(c.id)?'Аудио или видео':'Нужно подключиться'):c.id===scratchID?'Локальная проверка':c.draft?'Черновик':c.id===me()?'Личные заметки':!c.group?'Ждём ответ':online(c.id)?'Прямая связь':pending(c.id).length?'В очереди · '+pending(c.id).length:'Контакт сохранён'
     name.append(el('small',status))
     const icon=el('b',c.id===me()?'':title(c)[0].toUpperCase(),c.id===me()?'saved':'face'+(parseInt(c.id[0],16)%5))
     const last=c.messages.at(-1)
@@ -235,13 +366,17 @@ function render(){
   document.querySelector('header').hidden=!!c
   hide('home',!!c);hide('chat',!c);document.querySelector('footer').hidden=!!c
   if(!c)return list()
-  const notes=c.id===me(),blocked=c.locked||(!notes&&!c.group)
+  const notes=localOnly(c.id),blocked=c.locked||(!notes&&!c.group)
   $('name').textContent=c.locked?'Секретный чат':title(c)
   $('status').textContent=c.locked?'Закрыт':notes?'На устройстве':online(c.id)?'На связи · MLS':c.group?'Без связи · MLS':'Ждём ответ'
   hide('connect',notes||c.locked)
-  $('connect').textContent=online(c.id)?'На связи · параметры':'Обмен и прямая связь'+(pending(c.id).length?' · '+pending(c.id).length:'')
+  const count=pending(c.id).length
+  $('connect').textContent=online(c.id)?'На связи · параметры':count?'В очереди: '+count+' · Передать сейчас ›':prefs().files_only?'Обмен файлами ›':'Подключиться для чата и звонков ›'
   for(const key of ['audio','camera']){hide(key,notes||blocked);$(key).disabled=!online(c.id)}
+  hide('protect',c.id===scratchID)
+  $('messages').classList.toggle('shield',c.protected||prefs().shield)
   $('protect').disabled=false
+  if(c.lifetime)$('status').textContent+=' · '+c.lifetime+' с'
   $('protect').classList.toggle('active',c.protected)
   $('info').disabled=blocked
   hide('composer',blocked);hide('reveal',!c.locked)
@@ -251,7 +386,7 @@ function render(){
   const lines=c.messages.filter(l=>l.text.toLowerCase().includes(q))
   clearPlayers();$('messages').replaceChildren()
   hide('empty',c.locked||!!lines.length)
-  $('empty').textContent=q?'Ничего не найдено':notes?'Запишите то, что важно':'Напишите первое сообщение'
+  $('empty').textContent=q?'Ничего не найдено':c.id===scratchID?'Тестовый чат · Проверьте текст, фото, кружки и таймер в меню ☰':notes?'Запишите то, что важно':'Напишите первое сообщение'
   for(const line of lines){
     const row=el('div','',line.mine?'mine':'theirs')
     row.tabIndex=0;row.setAttribute('role','button')
@@ -259,7 +394,12 @@ function render(){
     if(line.clip)showClip(row,line)
     else row.append(document.createTextNode(line.text))
     const queued=state().outbox.some(m=>m.packet===line.packet)
-    row.append(el('time',[line.reaction,line.peer_reaction,line.edited?'изм.':'',line.expires?'◷':'',queued?'В очереди':'',new Date(line.time*1000).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})].filter(Boolean).join(' ')))
+    row.append(el('time',[line.reaction,line.peer_reaction,line.edited?'изм.':'',queued?'В очереди':'',new Date(line.time*1000).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})].filter(Boolean).join(' ')))
+    if(line.expires){
+      const countdown=el('span','')
+      countdown.dataset.expires=line.expires
+      tick(countdown);row.querySelector('time').prepend(countdown)
+    }
     row.onclick=()=>actions(line)
     row.onkeydown=e=>{if(e.key==='Enter')row.click()}
     $('messages').append(row)
@@ -276,7 +416,7 @@ async function home(){
   if(c?.protected){if(remote===c.id)disconnect();output=outputPeer=null;$('out').value=$('incoming').value=$('alias').value=$('file').value='';report('')}
   active=null;cancel();field.value=$('filter').value=$('query').value=''
   for(const id of ['actions','settings','secret'])$(id).close()
-  clearPlayers();discardClip()
+  clearPlayers();discardClip();resetPicture()
   $('messages').replaceChildren();$('emojis').replaceChildren()
   $('name').textContent=$('identity').textContent=''
   $('exchange').close()
@@ -373,12 +513,19 @@ click('info',()=>{
   const c=current()
   $('ttl').value=c.lifetime
   $('pin').textContent=c.pinned?'Открепить':'Закрепить'
+  $('securityInfo').textContent=localOnly(c.id)?'Локальное зашифрованное хранилище. Сообщения остаются здесь.':'Сквозное шифрование MLS · Сверьте этот ключ Ed25519 с ключом в настройках собеседника лично.'
   $('identity').textContent=c.key
   hide('unprotect',!c.protected)
   modal('settings')
 })
+click('clearChat',async()=>{
+  if(!confirm('Очистить историю и черновик на этом устройстве? Пакеты в очереди будут доставлены. Копии собеседника сохранятся.'))return
+  clearTimeout(draftTimer)
+  await command('clear',{id:active})
+  cancel();field.value='';$('settings').close();render()
+})
 click('pin',async()=>{await command('pin',{id:active});$('settings').close()})
-$('ttl').onchange=()=>command('lifetime',{id:active,seconds:Number($('ttl').value)}).catch(error)
+$('ttl').onchange=()=>command('lifetime',{id:active,seconds:Number($('ttl').value)}).then(render).catch(()=>{$('ttl').value=current().lifetime;error()})
 click('unprotect',async()=>{
   if(confirm('Убрать дополнительное шифрование истории?')){
     await command('unprotect',{id:active});clearTimeout(secretTimer);$('settings').close();render()
@@ -424,15 +571,15 @@ function packet(data){
 }
 function exchange(){
   const id=current()?.id
-  const saved=id===me()
+  const saved=localOnly(id)
   const related=id&&!saved&&!current()?.locked
-  hide('offer',!related||online(id))
+  hide('offer',!related||online(id)||prefs().files_only)
   hide('disconnect',!pc)
-  hide('invite',!!related);hide('choice',!!related)
+  hide('invite',!!related);hide('choice',!!related||prefs().files_only)
   hide('export',!related||!pending(id).length)
   hide('output',!output||!!(id&&outputPeer&&outputPeer!==id))
-  $('guide').textContent=related?
-    'Для связи в одной сети передайте предложение и получите ответ. Если связь не проходит, передайте зашифрованные сообщения файлом. Прямое соединение раскрывает контактам сетевые адреса.':
+  $('guide').textContent=prefs().files_only?'Включён обмен только файлами и кодами. Прямая связь и звонки отключены в настройках.':related?
+    (pending(id).length?'Чтобы доставить очередь, нажмите «Передать сообщения», отправьте файл и примите подтверждение. ':'')+(online(id)?'Прямая связь установлена.':'Для звонков оба откройте Ducky. Передайте предложение связи и вставьте ответ. Собеседник может узнать ваш IP.'):
     'Создайте приглашение и передайте код лично. Второй человек вставляет его здесь, вводит имя и возвращает ответ. Приглашение может содержать сетевые адреса. Не публикуйте коды. Оба устройства должны оставаться на странице.'
   $('incoming').value=$('alias').value=$('file').value=''
   $('verify').checked=false
@@ -533,7 +680,7 @@ function connect(peer){
   }
   ch.onclose=()=>{if(channel===ch)disconnect()}
   conn.onconnectionstatechange=()=>{if(conn===pc&&conn.connectionState==='failed')disconnect()}
-  deadline=setTimeout(()=>{if(pc===conn&&!online(remote))disconnect()},180000)
+  deadline=setTimeout(()=>{if(pc===conn&&!online(remote))disconnect()},(prefs().idle||180)*1000)
   return conn
 }
 async function describe(conn,offer){
@@ -547,6 +694,7 @@ async function describe(conn,offer){
   return conn.localDescription.toJSON()
 }
 async function localSdp(id,offer){
+  if(prefs().files_only)return null
   try{return await describe(connect(id),offer)}
   catch{disconnect();return null}
 }
@@ -564,7 +712,7 @@ async function offer(fresh){
     const to=fresh?null:active
     if(fresh)await command('card')
     if(pc)disconnect()
-    const desc=fresh&&!$('withRTC').checked?null:await localSdp(to)
+    const desc=prefs().files_only||(fresh&&!$('withRTC').checked)?null:await localSdp(to)
     if(!desc&&!fresh)return report('Нет прямого маршрута. Используйте передачу зашифрованных сообщений.')
     packet({kind:fresh?'invite':'connect',card:fresh?state().card:undefined,to,desc})
     report('Передайте код лично и вставьте здесь ответ.'+(desc?'':' Прямой маршрут недоступен, можно обмениваться пакетами.'))
@@ -587,9 +735,13 @@ async function accept(){
   const raw=$('incoming').value.trim()
   if(!raw||raw.length>6000000||!$('verify').checked)return report('Вставьте код и проверьте его источник.')
   const msg=JSON.parse(raw)
-  if(msg.ducky!==1||msg.from===me()||typeof msg.from!=='string'||(msg.kind!=='invite'&&msg.to!==me()))throw Error('address')
+  if(msg.ducky!==1||localOnly(msg.from)||typeof msg.from!=='string'||(msg.kind!=='invite'&&msg.to!==me()))throw Error('address')
   const name=$('alias').value.trim()
   const id=msg.from
+  if(prefs().files_only){
+    if(['connected','connect'].includes(msg.kind))return report('Прямая связь отключена в настройках.')
+    msg.desc=null
+  }
   if(msg.desc&&['invite','connect'].includes(msg.kind)&&!confirm('Принять прямое соединение? Собеседник может узнать ваш IP. Для обмена только файлами нажмите «Отмена».')) {
     if(msg.kind==='connect')return report('Соединение отклонено.')
     msg.desc=null
@@ -652,10 +804,12 @@ function endCall(notify=true){
   const c=call;call=null
   c?.peer.end(notify)
   for(const key of ['remote','local'])$(key).srcObject=null
+  hide('verification',true)
+  $('symbols').textContent=$('fingerprints').textContent=''
   $('calling').close()
 }
 function beginCall(id,video,offer){
-  if(call||$('recorder').open||!online(id)||find(id).locked||document.hidden)return
+  if(prefs().files_only||call||$('recorder').open||!online(id)||find(id).locked||document.hidden)return
   const peer=new DuckyPeer(async event=>{
     if(!online(id))throw Error('offline')
     await command('action',{id,event});pump()
@@ -665,6 +819,7 @@ function beginCall(id,video,offer){
     if(event==='connected'){
       $('calltitle').textContent=title(find(id))
       $('calltext').textContent='На связи · WebRTC'
+      try{showFingerprints(peer.pc)}catch{endCall();say('Не удалось проверить отпечатки звонка. Вызов завершён.');return}
       hide('controls',false)
     }
     if(event==='local'||event==='remote'){
@@ -684,6 +839,10 @@ function beginCall(id,video,offer){
   modal('calling')
 }
 function incomingCall({id,event}){
+  if(event.action==='offer'&&prefs().reject_calls){
+    command('action',{id,event:{...event,action:'end',sent:Math.floor(Date.now()/1000),sdp:''}}).then(pump).catch(error)
+    return
+  }
   if(event.action==='offer')beginCall(id,event.video,event)
   else if(call?.id===id)call.peer.handle(event).catch(()=>endCall())
 }
@@ -701,12 +860,23 @@ click('cam',()=>{$('cam').textContent=call.peer.toggle('video')?'Выкл. ка�
 click('flip',()=>call.peer.flip())
 click('hang',()=>endCall())
 $('calling').oncancel=()=>endCall()
-setInterval(async()=>{
+function tick(node){
+  const left=Math.max(0,Math.ceil(Number(node.dataset.expires)-Date.now()/1000))
+  node.textContent='◷ '+(left<60?left+' с':left<3600?Math.ceil(left/60)+' мин':Math.ceil(left/3600)+' ч')+' · '
+}
+async function expire(){
   if(!state()?.profile||document.hidden)return
+  for(const node of $('messages').querySelectorAll('[data-expires]'))tick(node)
   if(state().chats.some(c=>c.messages.some(m=>m.expires&&m.expires<=Date.now()/1000))){
-    try{await command('open');render()}catch{closeAll()}
+    try{
+      await command('open')
+      if(chosen&&!current()?.messages.some(m=>m.id===chosen)){cancel();$('actions').close()}
+      render()
+    }catch{closeAll()}
   }
-},1000)
+}
+setInterval(expire,1000)
+document.addEventListener('visibilitychange',expire)
 const players=new Set()
 let capture=null
 function clearPlayers(){
@@ -722,7 +892,13 @@ function showClip(row,line){
   video.muted=false
   const bytes=Uint8Array.from(atob(line.clip.data),v=>v.charCodeAt(0))
   const url=URL.createObjectURL(new Blob([bytes],{type:line.clip.mime}))
-  players.add(url);video.src=url
+  players.add(url)
+  if(line.clip.mime==='image/jpeg'){
+    const photo=el('img','')
+    photo.src=url;photo.alt='Фото';photo.draggable=false;photo.className='still'
+    row.append(photo);return
+  }
+  video.src=url
   b.setAttribute('aria-label','Воспроизвести или приостановить кружок')
   b.append(video)
   b.onclick=e=>{
@@ -806,12 +982,10 @@ click('sendclip',async()=>{
   const c=capture
   if(!c?.blob||c.id!==active)return
   $('sendclip').disabled=true
-  const bytes=new Uint8Array(await c.blob.arrayBuffer())
-  let raw=''
-  for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192))
+  const data=await encodeBlob(c.blob)
   if(c!==capture||c.id!==active)return
   try{
-    await command('send',{id:c.id,text:'Видеосообщение',clip:{mime:c.blob.type,data:btoa(raw)}})
+    await command('send',{id:c.id,text:'Видеосообщение',clip:{mime:c.blob.type,data}})
     discardClip();render();pump()
   }catch{$('elapsed').textContent='Не отправлено. Проверьте память и очередь.';$('sendclip').disabled=false}
 })
