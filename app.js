@@ -1,4 +1,4 @@
-import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=ripple2'
+import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=whisper1'
 // WebRTC handles DTLS-SRTP. Send SDP only through authenticated MLS events.
 // One peer connection per endpoint. Non-trickle ICE keeps SDP atomic.
 class DuckyPeer {
@@ -136,7 +136,7 @@ function gate(){
 }
 function closeAll(){
   clearTimeout(timer);clearTimeout(secretTimer);clearTimeout(draftTimer)
-  dropVoice();clearPlayers();discardClip();endCall(false);disconnect();lock()
+  closeWhispers();dropVoice();clearPlayers();discardClip();endCall(false);disconnect();lock()
   // Replace the document so old DOM listeners and WebAssembly state are released.
   document.body.replaceChildren()
   location.reload()
@@ -151,7 +151,7 @@ function resetIdle(){
   if(state())timer=setTimeout(()=>{if(call?.peer?.pc?.connectionState==='connected')resetIdle();else closeAll()},(prefs().idle||180)*1000)
 }
 window.addEventListener('storagefailure',closeAll)
-window.addEventListener('pagehide',()=>{if(state()){dropVoice();clearPlayers();discardClip();disconnect();lock();document.body.replaceChildren()}})
+window.addEventListener('pagehide',()=>{if(state()){closeWhispers();dropVoice();clearPlayers();discardClip();disconnect();lock();document.body.replaceChildren()}})
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 for(const e of ['pointerdown','keydown','input','wheel','touchmove'])document.addEventListener(e,event=>{
   if(idlePassed()){
@@ -163,7 +163,7 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&idlePassed())return closeAll()
   document.body.classList.toggle('covered',document.hidden)
   if(document.hidden){
-    quietAudio();dropVoice();clearSpace();$('ghost').close();$('ghostForm').reset()
+    closeWhispers();quietAudio();dropVoice();clearSpace();$('ghost').close();$('ghostForm').reset()
     if(state()?.privacy.maximum)return closeAll()
     collapseClip();endCall(true)
     for(const v of document.querySelectorAll('.disc video'))v.pause()
@@ -393,11 +393,12 @@ function showFingerprints(pc){
 let picture=null
 function resetPicture(){
   if(picture?.url)URL.revokeObjectURL(picture.url)
+  $('photoOnce').checked=false
   picture=null;$('sample').removeAttribute('src');$('filephoto').value=''
   $('photo').close()
 }
 $('photo').onclose=resetPicture
-click('attach',()=>{if(!mode&&!field.value)$('filephoto').click();else say('Сначала завершите текст сообщения.')})
+
 $('filephoto').onchange=async()=>{
   const file=$('filephoto').files[0],id=active
   if(!file||!id)return
@@ -427,11 +428,12 @@ $('filephoto').onchange=async()=>{
 click('sendphoto',async()=>{
   const task=picture
   if(!task?.blob||active!==task.id)return
+  const once=$('photoOnce').checked
   $('sendphoto').disabled=true
   try{
     const data=await encodeBlob(task.blob)
     if(task!==picture||active!==task.id)return
-    await command('send',{id:task.id,text:'Фото',clip:{mime:'image/jpeg',data}})
+    await command('send',{id:task.id,text:'Фото',whisper:once?'once':null,clip:{mime:'image/jpeg',data}})
     resetPicture();render();pump()
   }catch{$('pictureNote').textContent='Не удалось отправить фото.';$('sendphoto').disabled=false}
 })
@@ -655,11 +657,12 @@ for(const event of ['pointerup','pointercancel'])document.addEventListener(event
   t.auto=t.quick&&elapsed(t)>=.5
   endInput(t)
 },true)
-async function startVoice(held){
+async function startVoice(held,once=false){
   if(!current()||current().locked||voiceTask||mode||field.value||call||capture||document.hidden)return
   quietAudio();collapseClip()
   const quick=held&&prefs().release_send&&!state().privacy.maximum&&!current().protected&&!current().dial
-  const t=voiceTask={id:active,spent:0,held,quick}
+  hide('voiceOnceMark',!once)
+  const t=voiceTask={id:active,spent:0,held,quick,once}
   previews()
   note.className=held?'held':''
   note.style.removeProperty('--pulse')
@@ -765,13 +768,176 @@ async function sendVoice(){
   try{
     const data=await encodeBlob(t.blob)
     if(t!==voiceTask||document.hidden||active!==t.id)return
-    await command('send',{id:t.id,text:'Голосовое сообщение',clip:{mime:t.blob.type,data,peaks:t.peaks,duration_ms:t.duration_ms}})
+    await command('send',{id:t.id,text:'Голосовое сообщение',whisper:t.once?'once':null,clip:{mime:t.blob.type,data,peaks:t.peaks,duration_ms:t.duration_ms}})
     if(t===voiceTask)dropVoice()
     render();pump()
   }catch{
     if(t===voiceTask){$('voiceHint').textContent='Не отправлено. Проверьте очередь и память.';t.sending=$('voiceSend').disabled=false}
   }
 }
+
+// No payload is projected into a chat row. A consume result is released
+// by store.change only after the version-checked IndexedDB commit.
+let viewing=null
+const viewer=$('whViewer'),openButton=$('whOpen')
+click('attach',()=>{
+  if(mode||field.value)return say('Сначала завершите текст сообщения.')
+  if(!current()||current().locked||call||voiceTask||capture)return
+  modal('attachMenu')
+})
+click('pickPhoto',()=>{$('attachMenu').close();$('filephoto').click()})
+click('onceCircle',()=>{$('attachMenu').close();return openLens(true)})
+click('onceVoice',()=>{$('attachMenu').close();return startVoice(false,true)})
+function explainWhisper(){
+  $('whHelp').textContent=($('whForm').elements.whMode.value==='hold'
+    ?'Текст виден, пока получатель удерживает кнопку, до 30 секунд.'
+    :'Текст исчезнет через 5 секунд после открытия.')+' Повторно открыть нельзя. Скриншоты возможны.'
+}
+$('whForm').onchange=explainWhisper
+click('writeWhisper',()=>{
+  $('attachMenu').close();$('whForm').reset();$('whError').textContent=''
+  explainWhisper();modal('whEditor');$('whText').focus()
+})
+$('whEditor').onclose=()=>$('whForm').reset()
+submit('whForm',async()=>{
+  if($('whSubmit').disabled||!current()||document.hidden||!$('whEditor').open)return
+  const text=$('whText').value.trim(),id=active
+  if(!text)return
+  $('whSubmit').disabled=true
+  try{
+    await command('send',{id,text,whisper:$('whForm').elements.whMode.value})
+    $('whForm').reset();$('whEditor').close()
+    if(id===active)render()
+    pump()
+  }catch{$('whError').textContent='Не отправлено. Проверьте память и очередь.'}
+  finally{$('whSubmit').disabled=false}
+})
+function showWhisper(row,line){
+  const label=({photo:'Фото',circle:'Кружок',voice:'Голосовое'})[line.media_kind]||'Whisper'
+  const spent=line.spent,local=localOnly(active)
+  const hint=spent?(line.mine&&!local?'Без локальной копии':'Уже открыто'):
+    ({flash:'Открыть на 5 секунд',hold:'Читать удержанием',once:line.media_kind==='voice'?'Одно прослушивание':'Один просмотр'})[line.whisper]
+  const item=el(spent?'div':'button','','whRow'+(spent?' spent':''))
+  const name=el('span',label)
+  name.append(el('small',hint));item.append(el('i',spent?'✓':'1'),name)
+  if(!spent){
+    item.onkeydown=e=>e.stopPropagation()
+    item.onclick=e=>{e.stopPropagation();prepareWhisper(line,label,hint)}
+  }
+  row.append(item)
+}
+function closeWhispers(){
+  $('attachMenu').close();$('whForm').reset();$('whEditor').close()
+  endWhisper()
+}
+function endWhisper(){
+  const v=viewing;viewing=null
+  if(!v)return
+  clearInterval(v.timer)
+  if(v.media){
+    v.media.pause();v.media.removeAttribute('src');v.media.load()
+  }
+  if(v.url)URL.revokeObjectURL(v.url)
+  $('whContent').replaceChildren();$('whInfo').textContent=''
+  viewer.close();previews()
+}
+viewer.oncancel=endWhisper
+click('whDone',endWhisper)
+window.addEventListener('blur',()=>{if(viewing)endWhisper()})
+for(const ev of ['copy','cut','dragstart','contextmenu'])viewer.addEventListener(ev,e=>e.preventDefault())
+function prepareWhisper(line,label,hint){
+  if(viewing||document.hidden||!current()||current().locked)return
+  viewing={id:active,message:line.id,kind:line.whisper,expires:line.expires}
+  quietAudio();collapseClip();previews()
+  $('whCaption').textContent=label
+  $('whInfo').textContent=hint+'. После открытия повтор недоступен, даже при ошибке воспроизведения.'+
+    (['voice','circle'].includes(line.media_kind)?' Включится звук.':'')
+  openButton.textContent=line.whisper==='hold'?'Удерживайте для чтения':'Открыть один раз'
+  openButton.hidden=false;openButton.disabled=false
+  hide('whTime',true)
+  modal('whViewer')
+}
+function valid(v){
+  return v===viewing&&v.id===active&&!document.hidden&&viewer.open&&!idlePassed()&&
+    (!v.expires||Date.now()<v.expires*1000)&&!deadlinePassed(current())
+}
+function countDown(v,ms){
+  const start=performance.now(),bar=$('whTime')
+  bar.hidden=false;bar.value=1
+  v.timer=setInterval(()=>{
+    const left=1-(performance.now()-start)/ms
+    if(left<=0||!valid(v)){if(v===viewing)endWhisper();return}
+    bar.value=left
+  },50)
+}
+async function consumeWhisper(v){
+  if(!v||v.busy||!valid(v))return
+  v.busy=true
+  if(v.kind!=='hold')openButton.disabled=true
+  $('whInfo').textContent='Открываем…'
+  try{
+    const body=await command('consume',{id:v.id,message:v.message})
+    if(active===v.id)render()
+    if(v!==viewing)return
+    if(!valid(v)||body?.whisper!==v.kind)return endWhisper()
+    const host=$('whContent')
+    $('whInfo').textContent=''
+    if(v.kind==='hold')openButton.textContent='Отпустите, чтобы скрыть'
+    else openButton.hidden=true
+    if(v.kind!=='once'){
+      host.append(el('p',body.text,'whText'))
+      countDown(v,v.kind==='flash'?5000:30000)
+      return
+    }
+    const {mime,data}=body.clip
+    const bytes=Uint8Array.from(atob(data),s=>s.charCodeAt(0))
+    v.url=URL.createObjectURL(new Blob([bytes],{type:mime}))
+    const photo=mime==='image/jpeg',audio=mime.startsWith('audio/')
+    const media=el(photo?'img':audio?'audio':'video','')
+    media.draggable=false
+    media.onerror=()=>{if(v===viewing){endWhisper();say('Ошибка формата. Повторное открытие недоступно.')}}
+    if(photo){
+      media.alt='Фото на один просмотр'
+      media.src=v.url;host.append(media);countDown(v,30000)
+      return
+    }
+    v.media=media
+    media.playsInline=true;media.disableRemotePlayback=true;media.disablePictureInPicture=true
+    media.onended=()=>{if(v===viewing)endWhisper()}
+    media.src=v.url
+    const control=el('button','Воспроизвести','whPlayback')
+    media.onplaying=()=>{control.textContent='Пауза'}
+    media.onpause=()=>{control.textContent='Продолжить'}
+    control.onclick=()=>{
+      if(!valid(v))return
+      if(!media.paused)media.pause()
+      else if(!media.ended)media.play().catch(()=>{$('whInfo').textContent='Не удалось начать воспроизведение.'})
+    }
+    if(audio)host.append(el('strong','Голосовое сообщение'))
+    host.append(media,control)
+    countDown(v,90000)
+    await media.play().catch(()=>{if(valid(v))$('whInfo').textContent='Нажмите «Воспроизвести» для звука.'})
+  }catch{
+    if(v===viewing){endWhisper();say('Сообщение недоступно. Проверьте срок действия.')}
+  }
+}
+openButton.onclick=()=>{if(viewing?.kind!=='hold')consumeWhisper(viewing)}
+openButton.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0||viewing?.kind!=='hold'||viewing.busy)return
+  openButton.setPointerCapture(e.pointerId);viewing.pointer=e.pointerId
+  consumeWhisper(viewing)
+}
+for(const event of ['pointerup','pointercancel','lostpointercapture']){
+  openButton.addEventListener(event,e=>{if(viewing?.pointer===e.pointerId)endWhisper()})
+}
+openButton.onkeydown=e=>{
+  if(viewing?.kind==='hold'&&['Enter',' '].includes(e.key)){
+    e.preventDefault()
+    if(!e.repeat&&!viewing.busy){viewing.key=e.key;consumeWhisper(viewing)}
+  }
+}
+openButton.onkeyup=e=>{if(viewing?.key===e.key)endWhisper()}
+openButton.onblur=()=>{if(viewing?.key)endWhisper()}
 
 function avatar(node,c){
   node.className=c.id===me()?'saved':c.id===scratchID?'labIcon':'face'+(parseInt(c.id[0],16)%5)
@@ -883,6 +1049,7 @@ function render(){
     row.tabIndex=0;row.setAttribute('role','button')
     if(!retained&&line.reply)row.append(el('blockquote',c.messages.find(m=>m.id===line.reply)?.text||'Сообщение недоступно'))
     if(retained)row.querySelector("time").remove()
+    else if(line.whisper)showWhisper(row,line)
     else if(line.clip)showClip(row,line)
     else row.append(document.createTextNode(line.text))
     const queued=state().outbox.some(m=>m.packet===line.packet)
@@ -902,12 +1069,13 @@ function render(){
     if(retained)anchor=null
     else append(row)
   }
+  if(viewing&&!c.messages.some(m=>m.id===viewing.message))endWhisper()
   lastThread=active;lastBubble=c.messages.at(-1)?.id
   if(chosen&&!c.messages.some(m=>m.id===chosen)){cancel();$('actions').close()}
   if(!keep)$('thread').scrollTop=$('thread').scrollHeight
 }
 async function home(){
-  dropVoice();collapseClip();discardClip();say('')
+  closeWhispers();dropVoice();collapseClip();discardClip();say('')
   clearTimeout(secretTimer);clearTimeout(draftTimer)
   const c=current()
   if(c&&!c.locked&&mode!=='edit'&&field.value!==c.draft)await saveDraft()
@@ -1021,7 +1189,7 @@ async function act(event){
 }
 function actions(line){
   cancel();chosen=line.id
-  hide('edit',!line.mine||!!line.clip);hide('remove',!line.mine)
+  hide('edit',!line.mine||!!line.clip||!!line.whisper);hide('remove',!line.mine)
   $('emojis').replaceChildren()
   for(const emoji of ['❤️','👍','🔥','😂','🦆','😮']){
     const b=el('button',emoji)
@@ -1347,7 +1515,7 @@ function endCall(notify=true){
   $('calling').close()
 }
 function beginCall(id,video,offer){
-  if(voiceTask||find(id)?.dial===2||deadlinePassed(find(id))||prefs().files_only||call||$('recorder').open||!online(id)||find(id).locked||document.hidden)return
+  if(viewing||$('whEditor').open||voiceTask||find(id)?.dial===2||deadlinePassed(find(id))||prefs().files_only||call||$('recorder').open||!online(id)||find(id).locked||document.hidden)return
   collapseClip()
   quietAudio()
   const peer=new DuckyPeer(async event=>{
@@ -1424,7 +1592,7 @@ const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 function previews(){
   for(const v of visibleClips){
     if(v===focusClip?.video)continue
-    if(document.hidden||capture||voiceTask||call||current()?.protected||reduceMotion.matches||focusClip)v.pause()
+    if(document.hidden||viewing||capture||voiceTask||call||current()?.protected||reduceMotion.matches||focusClip)v.pause()
     else v.play().catch(()=>{})
   }
 }
@@ -1695,12 +1863,13 @@ function maskedStream(c,v){
   c.output.addTrack(c.stream.getAudioTracks()[0])
   return c.output
 }
-async function openLens(){
+async function openLens(once=false){
   if(capture||voiceTask||call||document.hidden||!current()||current().locked)return
   if(!window.MediaRecorder||!navigator.mediaDevices||!HTMLCanvasElement.prototype.captureStream)return say('Браузер не поддерживает запись с обрезкой кадра.')
   if(field.value||mode)return say('Завершите редактирование текста перед записью.')
   quietAudio()
-  const c=capture={id:active,spent:0},v=$('preview')
+  hide('circleOnceMark',!once)
+  const c=capture={id:active,spent:0,once},v=$('preview')
   collapseClip();previews()
   for(const id of ['watch','retake','preview','stop','pauseClip','sendclip','torch','switchLens'])hide(id,true)
   $('switchLens').disabled=false
@@ -1785,7 +1954,7 @@ $('preview').onpause=()=>$('watch').textContent='▶'
 $('preview').ontimeupdate=()=>{
   if(capture?.blob)progress($('lens'),$('preview').currentTime/capture.length)
 }
-click('retake',()=>{discardClip();openLens()})
+click('retake',()=>{const once=capture.once;discardClip();openLens(once)})
 click('stop',()=>stopTracks(capture))
 click('discard',discardClip)
 $('recorder').oncancel=discardClip
@@ -1800,7 +1969,7 @@ async function sendRecording(c){
   try{
     const data=await encodeBlob(c.blob)
     if(c!==capture||c.id!==active||document.hidden)return
-    await command('send',{id:c.id,text:'Видеосообщение',clip:{mime:c.blob.type,data,...c.wave}})
+    await command('send',{id:c.id,text:'Видеосообщение',whisper:c.once?'once':null,clip:{mime:c.blob.type,data,...c.wave}})
     if(c===capture)discardClip()
     render();pump()
   }catch{
