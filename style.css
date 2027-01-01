@@ -604,3 +604,8 @@ body.dark.oled #thread{background:#000}
 #circleOnceMark{position:absolute;top:max(20px,env(safe-area-inset-top));background:#111827aa;border-radius:22px;padding:7px 12px;font-size:14px}
 #voiceOnceMark{text-align:center;color:var(--accent);font-size:14px;font-weight:550}
 #photo .photoMode{display:flex;gap:10px;font-size:16px;padding-block:9px}
+#chat #delivery{display:flex;align-items:center;justify-content:space-between;flex:none;gap:8px;padding:9px 16px;background:var(--glass);border-radius:0;border-top:1px solid var(--line);color:var(--accent);font-size:26px;text-align:left;margin:0;width:100%}
+#delivery b,#delivery small{display:block;line-height:1.3}
+#delivery b{font-size:14px;color:var(--text);font-weight:600}
+#delivery small{font-size:13px;margin-top:2px}
+@media(prefers-reduced-motion:no-preference){#delivery{animation:deliveryIn .2s ease-out}@keyframes deliveryIn{from{opacity:0;transform:translateY(-5px)}}}

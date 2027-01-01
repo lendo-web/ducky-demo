@@ -5,8 +5,8 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; media-src blob:; img-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
 <link rel="icon" href="./ducky.svg"><link rel="apple-touch-icon" href="./apple.png"><title>Ducky · Личный чат</title>
-<link rel="stylesheet" href="./style.css?v=whisper1">
-<script type="module" src="./app.js?v=whisper1"></script>
+<link rel="stylesheet" href="./style.css?v=delivery1">
+<script type="module" src="./app.js?v=delivery1"></script>
 </head><body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
 <symbol id="phone" viewBox="0 0 24 24"><path d="M7 3H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-4l-5-2-2 2a15 15 0 0 1-6-6l2-2-2-5z"/></symbol>
@@ -55,6 +55,7 @@
 <div class="contact"><button id="back" aria-label="Назад"><svg><use href="#chevron"/></svg><span>Чаты</span></button>
 <div class="person"><h1 id="name"></h1><small id="status"></small><button id="connect"></button></div>
 <button id="info" aria-label="Профиль и настройки чата"></button></div>
+<button id="delivery" hidden><span><b id="deliveryTitle"></b><small id="deliveryDetail"></small></span><span aria-hidden="true">›</span></button>
 <div id="player" hidden><button id="toggleClip" aria-label="Пауза"></button><div><b id="clipName"></b><label id="clipTimeline"><canvas id="clipWave" width="480" height="50"></canvas><input id="clipSeek" type="range" min="0" max="1000" value="0" aria-label="Перемотать кружок"></label></div><button id="speed" aria-label="Скорость">1×</button><button id="collapse" aria-label="Свернуть">×</button><progress id="played" max="1" value="0"></progress></div>
 <div id="findbar" hidden><input id="query" placeholder="Найти в чате" type="search"><button id="done">Готово</button></div>
 <div id="thread" aria-live="polite">
@@ -189,7 +190,8 @@
 <button id="invite">Создать приглашение</button>
 <label id="choice"><input id="withRTC" type="checkbox" checked>Предложить прямую связь. Собеседник может увидеть IP.</label>
 <button id="offer">Предложить прямую связь</button>
-<button id="export">Передать сообщения</button>
+<button class="primary" id="export">Передать сообщения</button>
+<button id="bundleLink">Передать сообщения и предложить связь</button>
 <button id="disconnect">Отключить связь</button>
 <div id="output" hidden><textarea id="out" readonly rows="2" aria-label="Код для отправки"></textarea><button id="copy" class="primary">Скопировать код</button><button id="share" hidden>Поделиться файлом</button><button id="download">Сохранить файл</button></div>
 <label for="file">Открыть файл Ducky</label><input id="file" type="file" accept=".json,application/json">

@@ -1,4 +1,4 @@
-import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=whisper1'
+import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=delivery1'
 // WebRTC handles DTLS-SRTP. Send SDP only through authenticated MLS events.
 // One peer connection per endpoint. Non-trickle ICE keeps SDP atomic.
 class DuckyPeer {
@@ -118,7 +118,7 @@ const hide=(id,flag)=>$(id).hidden=flag
 const field=$('composer').querySelector('textarea')
 const send=$('composer').querySelector('[type=submit]')
 let calls=false,searching=false,creating=false,active=null,contacts=false,chosen,mode='',timer,secretTimer,draftTimer,channel,pc,remote,call,failures=0,retry=0
-let flight=null,chain=Promise.resolve(),editing=false
+let ackTimer,flight=null,chain=Promise.resolve(),editing=false
 const error=()=>say('Не удалось выполнить действие. Проверьте данные и состояние чата.')
 function click(id,fn){$(id).onclick=()=>Promise.resolve().then(fn).catch(error)}
 function submit(id,fn){$(id).onsubmit=event=>{event.preventDefault();Promise.resolve().then(fn).catch(error)}}
@@ -967,7 +967,7 @@ function list(){
     row.tabIndex=0;row.setAttribute('role','button')
     row.onkeydown=e=>{if(e.key==='Enter'&&e.target===row)row.click()}
     const name=el('span',title(c))
-    const status=calls?(online(c.id)?'Аудио или видео':'Нужно подключиться'):c.id===scratchID?'Только на этом устройстве':c.draft?'Черновик':c.id===me()?'Личные заметки':!c.group?'Ждём ответ':online(c.id)?'Прямая связь':pending(c.id).length?'В очереди · '+pending(c.id).length:'Контакт сохранён'
+    const status=calls?(online(c.id)?'Аудио или видео':'Нужно подключиться'):c.id===scratchID?'Только на этом устройстве':c.draft?'Черновик':c.id===me()?'Личные заметки':!c.group?'Ждём ответ':online(c.id)?'Прямая связь':pending(c.id).length?'Нет подтверждения · '+pending(c.id).length:'Контакт сохранён'
     const last=c.messages.at(-1)
     const preview=!c.dial&&prefs().previews&&!contacts&&!calls&&!c.draft&&last&&!last.expires
     name.append(el('small',preview?last.text:status,c.draft?'draft':''))
@@ -1007,6 +1007,11 @@ function render(){
   hide('status',!notes&&!c.locked);hide('connect',notes||c.locked)
   const count=pending(c.id).length
   $('connect').textContent=online(c.id)?'На связи  ›':count?'В очереди: '+count+' · Передать ›':prefs().files_only?'Обмен файлами ›':'Подключиться ›'
+  const dialing=remote===c.id&&pc&&!online(c.id)
+  const waiting=dialing&&pc.signalingState==='have-local-offer'
+  hide('delivery',notes||c.locked||online(c.id)||(!count&&!dialing))
+  $('deliveryTitle').textContent=waiting?'Ждём ответный код':dialing?'Устанавливаем связь…':'Нет подтверждения доставки'
+  $('deliveryDetail').textContent=waiting?'Вставьте ответ собеседника здесь':dialing?'Оставьте Ducky открытым на обоих телефонах':'Нет прямой связи. Передать зашифрованный файл'
   hide('routeHint',notes||online(c.id))
   $('protect').querySelector('span').textContent=c.protected?'Закрыть':'Скрыть чат'
   $('back').querySelector('span').textContent=calls||contacts?'Назад':'Чаты'
@@ -1053,7 +1058,7 @@ function render(){
     else if(line.clip)showClip(row,line)
     else row.append(document.createTextNode(line.text))
     const queued=state().outbox.some(m=>m.packet===line.packet)
-    row.append(el('time',[line.reaction,line.peer_reaction,line.edited?'изм.':'',queued?'В очереди':'',new Date(line.time*1000).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})].filter(Boolean).join(' ')))
+    row.append(el('time',[line.reaction,line.peer_reaction,line.edited?'изм.':'',queued?(online(c.id)?'Отправка…':'Нет подтверждения'):'',new Date(line.time*1000).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})].filter(Boolean).join(' ')))
     if(line.expires){
       const countdown=el('span','')
       countdown.dataset.expires=line.expires
@@ -1281,16 +1286,22 @@ function exchange(){
   hide('offer',!related||online(id)||prefs().files_only)
   hide('disconnect',!pc)
   hide('invite',!!related);hide('choice',!!related||prefs().files_only)
-  hide('export',!related||!pending(id).length)
+  const queued=related&&pending(id).length>0
+  hide('export',!queued)
+  hide('bundleLink',!queued||online(id)||prefs().files_only)
   hide('output',!output||!!(id&&outputPeer&&outputPeer!==id))
   $('guide').textContent=prefs().files_only?'Включён обмен только файлами и кодами. Прямая связь и звонки отключены в настройках.':related?
     (pending(id).length?'Чтобы доставить очередь, нажмите «Передать сообщения», отправьте файл и примите подтверждение. ':'')+(online(id)?'Прямая связь установлена.':'Для звонков оба откройте Ducky. Передайте предложение связи и вставьте ответ. Собеседник может узнать ваш IP.'):
     'Создайте приглашение и передайте код лично. Второй человек вставляет его здесь, вводит имя и возвращает ответ. Приглашение может содержать сетевые адреса. Не публикуйте коды. Оба устройства должны оставаться на странице.'
+  if(queued&&!online(id)){
+    $('guide').textContent='GitHub Pages не доставляет сообщения. Нажмите «Передать сообщения» и отправьте файл через AirDrop или другой мессенджер. Собеседнику нужно открыть файл здесь и вернуть подтверждение.'+
+      (prefs().files_only?' Прямая связь отключена.':' Для переписки вживую можно добавить предложение связи. Оно может раскрыть ваш IP.')
+  }
   $('incoming').value=$('alias').value=$('file').value=''
   $('verify').checked=false
   report('');modal('exchange');$('exchange').scrollTop=0
 }
-for(const k of ['add','join','transfer','connect'])click(k,exchange)
+for(const k of ['add','join','transfer','connect','delivery'])click(k,exchange)
 click('copy',async()=>{
   try{await navigator.clipboard.writeText($('out').value);$('copy').textContent='Скопировано'}
   catch{$('out').focus();$('out').select();report('Скопируйте выделенный код вручную.')}
@@ -1318,7 +1329,7 @@ $('file').onchange=async()=>{
 }
 function online(id){return !!id&&remote===id&&channel?.readyState==='open'}
 function disconnect(){
-  clearTimeout(deadline)
+  clearTimeout(deadline);clearTimeout(ackTimer)
   endCall(false)
   const old=pc
   channel=pc=remote=flight=null
@@ -1337,6 +1348,12 @@ function pump(){
       channel.send((i+15000<wire.length?'+':'!')+wire.slice(i,i+15000))
     }
     flight=envelope.packet
+    clearTimeout(ackTimer)
+    ackTimer=setTimeout(()=>{
+      if(flight!==envelope.packet)return
+      disconnect()
+      say('Нет ответа. Сообщения сохранены. Подключитесь снова или передайте файл.')
+    },45000)
   }
   catch{disconnect();say('Связь прервалась. Пакеты остались в очереди.')}
 }
@@ -1351,6 +1368,7 @@ function connect(peer){
   disconnect()
   remote=peer
   const conn=pc=new RTCPeerConnection({iceServers:[]})
+  render()
   const ch=channel=conn.createDataChannel('Ducky',{negotiated:true,id:0,ordered:true})
   ch.onopen=()=>{
     if(channel!==ch)return
@@ -1371,7 +1389,7 @@ function connect(peer){
       if(item.ack){
         if(flight!==item.ack)return
         await command('delivered',{id,packet:flight})
-        if(ch===channel)flight=null
+        if(ch===channel){clearTimeout(ackTimer);flight=null}
       }else{
         await receive(item,id)
         if(ch===channel)ch.send(JSON.stringify({ack:item.packet}))
@@ -1421,22 +1439,38 @@ async function offer(fresh){
     if(!desc&&!fresh)return report('Нет прямого маршрута. Используйте передачу зашифрованных сообщений.')
     packet({kind:fresh?'invite':'connect',card:fresh?state().card:undefined,to,desc})
     report('Передайте код лично и вставьте здесь ответ.'+(desc?'':' Прямой маршрут недоступен, можно обмениваться пакетами.'))
-  }finally{joining=false}
+  }finally{joining=false;render()}
 }
 click('invite',()=>offer(true))
 click('offer',()=>offer(false))
-click('export',()=>{
-  if(deadlinePassed(current()))return expire()
+function batch(id){
   const items=[]
-  let remaining=5900000
-  for(const item of pending(active)){
+  let remaining=5850000
+  for(const item of pending(id)){
     remaining-=JSON.stringify(item).length+1
     if(remaining<0||items.length===128)break
     items.push(item)
   }
-  packet({kind:'messages',to:active,items})
-  report('Передайте файл собеседнику. Импортируйте ответ и повторите для оставшихся сообщений.')
-})
+  return items
+}
+async function exportBatch(link){
+  const id=active
+  if(joining||!id||current()?.locked||!pending(id).length)return
+  if(link&&(prefs().files_only||!confirm('Добавить предложение прямой связи? Оно может раскрыть ваш IP и заменит текущее соединение.')))return
+  joining=true
+  try{
+    report('Подготовка…')
+    const desc=link?await localSdp(id):null
+    if(!state()||active!==id||!current()||current().locked||!$('exchange').open||deadlinePassed(current()))return
+    const items=batch(id)
+    if(!items.length)return report('Нет пакетов для передачи.')
+    packet({kind:'messages',to:id,items,...(desc?{desc}:{})})
+    report((desc?'Предложение связи добавлено. ':link?'Прямой маршрут недоступен. Файл готов без него. ':'')+
+      'Передайте файл собеседнику и откройте здесь его ответ.'+(items.length<pending(id).length?' Затем передайте следующую часть.':''))
+  }finally{joining=false;render()}
+}
+click('export',()=>exportBatch(false))
+click('bundleLink',()=>exportBatch(true))
 async function accept(){
   const raw=$('incoming').value.trim()
   if(!raw||raw.length>6000000||!$('verify').checked)return report('Вставьте код и проверьте его источник.')
@@ -1444,6 +1478,7 @@ async function accept(){
   if(msg.ducky!==1||localOnly(msg.from)||typeof msg.from!=='string'||(msg.kind!=='invite'&&msg.to!==me()))throw Error('address')
   const name=$('alias').value.trim()
   const id=msg.from
+  let bundledAnswer=false
   if(prefs().files_only){
     if(['connected','connect'].includes(msg.kind))return report('Прямая связь отключена в настройках.')
     msg.desc=null
@@ -1481,15 +1516,27 @@ async function accept(){
     if(!Array.isArray(msg.items)||msg.items.length>128)throw Error('count')
     const receipts=[]
     for(const item of msg.items){await receive(item,id);receipts.push(item.packet)}
-    packet({kind:'receipt',to:id,receipts})
-    report('Принято. Верните подтверждение, если нет прямой связи.')
+    let desc=null
+    if(msg.kind==='messages'&&msg.desc&&!prefs().files_only&&find(id)&&!find(id).locked&&
+       confirm('Сообщения приняты. Также установить прямую связь? Собеседник может узнать ваш IP. Это заменит текущее соединение.')){
+      try{validateSdp(msg.desc,'offer');desc=await localSdp(id,msg.desc)}catch{}
+    }
+    packet({kind:'receipt',to:id,receipts,...(desc?{desc}:{})})
+    report(desc?'Верните файл с подтверждением и ответом для подключения.':'Принято. Верните файл подтверждения отправителю.')
   }else if(msg.kind==='receipt'){
     if(!Array.isArray(msg.receipts)||msg.receipts.length>128)throw Error('count')
     for(const p of msg.receipts)if(pending(id)[0]?.packet===p)await command('delivered',{id,packet:p})
     report('Подтверждение принято.')
-    hide('output',true)
+    if(outputPeer===id&&output?.kind==='messages'&&output.items.some(item=>msg.receipts.includes(item.packet))){
+      bundledAnswer=!!output.desc&&remote===id&&output.desc.sdp===pc?.localDescription?.sdp
+      if(bundledAnswer&&!msg.desc&&pc?.signalingState==='have-local-offer')disconnect()
+      output=outputPeer=null;$('out').value='';hide('output',true)
+    }
+    if(flight&&!pending(id).some(p=>p.packet===flight)&&remote===id){
+      clearTimeout(ackTimer);flight=null;pump()
+    }
   }else if(msg.kind!=='connected')throw Error('kind')
-  if(['response','connected'].includes(msg.kind)&&msg.desc&&pc?.signalingState==='have-local-offer'){
+  if((['response','connected'].includes(msg.kind)||bundledAnswer)&&msg.desc&&pc?.signalingState==='have-local-offer'){
     validateSdp(msg.desc,'answer')
     if(remote&&remote!==id)throw Error('peer')
     remote=id
