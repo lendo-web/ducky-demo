@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300" fill="none" stroke="#376e71" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round">
+<g id="duck" transform="translate(30 35) rotate(-15)"><path d="M-19 0q11 6 19 0a10 10 0 1 1 16-9l7 3-8 4c-3 11-10 16-20 14q-12-1-14-12zM-9 5q4 5 10 0"/><circle cx="11" cy="-10" r="1"/></g>
+<g id="spark" transform="translate(80 24)"><path d="M0-9Q1 0 8 0Q0 1 0 9Q-1 1-8 0Q-1-1 0-9Z"/></g>
+<path d="m125 13 23 19-34-5 10-4zM105 30l53 5-11 9-33-4zM104 45q5-3 11 1t12 1 12 1"/>
+<g id="heart" transform="translate(202 34) rotate(21)"><path d="M0-5C-9-20-24-3 0 12 24-3 9-20 0-5Z"/></g>
+<g id="leaf" transform="translate(265 29) rotate(18)"><path d="M-16 10Q-22-11 16-14Q21 18-16 10ZM5-6l-26 22M-5 0l1-7M-10 6l9 1"/></g>
+<g id="cloud" transform="translate(88 91)"><path d="M-16 7a7 7 0 0 1 1-14 12 12 0 0 1 23 2 8 8 0 1 1 6 13zM-6 14h12"/></g>
+<use href="#spark" x="-52" y="72"/>
+<g transform="translate(148 91) rotate(14)"><path d="M-15-13h28v21h-28zM-15-10l14 10 14-10M-25-3h6M-28 3h9"/></g>
+<g transform="translate(221 95) rotate(-23)"><circle r="16"/><ellipse rx="26" ry="5"/><path d="M3-11q6 0 8 7"/></g>
+<use href="#spark" x="203" y="74"/><use href="#leaf" x="-219" y="124"/>
+<path d="M97 133a15 15 0 1 0 15 19 17 17 0 0 1-15-19z"/>
+<use href="#spark" x="73" y="130"/><use href="#duck" x="165" y="116"/>
+<path d="M248 161q-9-20 13-15t13 15q-15 15-26 0zM257 145q-2-8 1-12M257 141q5-11 13-7-1 8-13 7zM268 152l2 4"/>
+<use href="#heart" x="-172" y="178"/><use href="#spark" x="5" y="185"/>
+<g transform="translate(134 212) rotate(21)"><rect x="-17" y="-14" width="34" height="28" rx="5"/><circle r="8"/><path d="M-10-14l3-5h12l4 5M11-8h1"/></g>
+<use href="#cloud" x="132" y="125"/><use href="#spark" x="198" y="194"/>
+<path d="M14 274l30-17-6 28-9-9-7 5 2-9zM24 272l13-9-8 13"/>
+<use href="#duck" x="64" y="237"/><use href="#leaf" x="-99" y="241"/><use href="#spark" x="142" y="247"/>
+<g transform="translate(269 272) rotate(-25)"><path d="M-11-11v20a5 4 0 1 1-3-4h3M10-16V4a5 4 0 1 1-3-4h3M-11-11l21-5v5l-21 5z"/></g>
+<path d="M58 67h2M182 58h2M83 126h2M122 176h2M177 201h2M258 195h2M55 247h2M189 245h2M239 66h2"/>
+</svg>

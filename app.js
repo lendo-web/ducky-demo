@@ -1,4 +1,4 @@
-import {start,unlock,change,state,epoch,lock,vaultSize} from './store.js?v=iris2'
+import {start,unlock,change,state,epoch,lock,vaultSize} from './store.js?v=lake3'
 // WebRTC handles DTLS-SRTP. Send SDP only through authenticated MLS events.
 // One peer connection per endpoint. Non-trickle ICE keeps SDP atomic.
 class DuckyPeer {
@@ -141,18 +141,30 @@ function closeAll(){
   document.body.replaceChildren()
   location.reload()
 }
+let deadlineIdle=0
+function idlePassed(){
+  return state()&&deadlineIdle&&Date.now()>=deadlineIdle&&call?.peer?.pc?.connectionState!=='connected'
+}
 function resetIdle(){
+  if(state())deadlineIdle=Date.now()+(prefs().idle||180)*1000
   clearTimeout(timer)
   if(state())timer=setTimeout(()=>{if(call?.peer?.pc?.connectionState==='connected')resetIdle();else closeAll()},(prefs().idle||180)*1000)
 }
 window.addEventListener('storagefailure',closeAll)
 window.addEventListener('pagehide',()=>{if(state()){discardClip();disconnect();lock();document.body.replaceChildren()}})
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-for(const e of ['pointerdown','keydown','input'])document.addEventListener(e,resetIdle)
+for(const e of ['pointerdown','keydown','input','wheel','touchmove'])document.addEventListener(e,event=>{
+  if(idlePassed()){
+    event.stopImmediatePropagation()
+    closeAll()
+  }else if(!document.hidden)resetIdle()
+},{capture:true,passive:true})
 document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&idlePassed())return closeAll()
   document.body.classList.toggle('covered',document.hidden)
   if(document.hidden){
     endCall(true)
+    for(const v of document.querySelectorAll('.disc video'))v.pause()
     discardClip();resetPicture()
     $('filter').value=''
     if(current()?.protected)home().catch(closeAll)
@@ -192,13 +204,14 @@ function appearance(){
   resetIdle()
 }
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(state())appearance()})
-const switches=['idle','files_only','shield','reject_calls','theme','accent','compact','large']
+const switches=['idle','previews','files_only','shield','reject_calls','theme','accent','compact','large']
 function options(){
   for(const k of switches){
     const input=$(k)
     if(input.type==='checkbox')input.checked=prefs()[k]
     else input.value=prefs()[k]||(k==='idle'?180:'')
   }
+  $('idleHelp').textContent='Через '+({30:'30 секунд',60:'1 минуту',180:'3 минуты',300:'5 минут'})[$('idle').value]+' бездействия Ducky закроет чаты и попросит пароль для входа. Во время разговора таймер приостановлен.'
   const lab=find(scratchID)
   $('scratch').textContent=lab?'Открыть тестовый чат':'Создать тестовый чат'
   hide('erase',!lab)
@@ -220,24 +233,50 @@ for(const k of switches)$(k).onchange=async e=>{
   }catch{$('prefError').textContent='Не удалось сохранить'}
   finally{panel.inert=false;if(state())options()}
 }
+const pages=[...document.querySelectorAll('#account [data-page]')]
+let page=''
+function showPage(next=''){
+  page=next
+  $('prefTitle').textContent=pages.find(b=>b.dataset.page===page)?.textContent.trim()||'Настройки'
+  if(page==='personal')$('prefTitle').textContent='Мой профиль'
+  hide('directory',!!page);hide('prefBack',!page)
+  for(const p of document.querySelectorAll('.subpage'))p.hidden=p.id!==page
+  $('prefScroll').scrollTop=0
+}
+for(const btn of pages)btn.onclick=()=>showPage(btn.dataset.page)
+click('prefBack',()=>showPage())
+click('secureNow',closeAll)
 $('optionSearch').oninput=()=>{
   const q=$('optionSearch').value.trim().toLowerCase()
-  for(const n of document.querySelectorAll('#account .optiongroup,#account details'))n.hidden=!n.textContent.toLowerCase().includes(q)
+  for(const b of pages)b.hidden=!(b.textContent+$(b.dataset.page).textContent).toLowerCase().includes(q)
+  $('secureNow').hidden=!$('secureNow').textContent.toLowerCase().includes(q)
+  for(const g of document.querySelectorAll('#directory .bundle'))g.hidden=!g.querySelector('button:not([hidden])')
+  hide('noPref',!!$('directory').querySelector('button:not([hidden])'))
 }
 click('profile',()=>{
   const p=state().profile
-  $('account').querySelector('details').open=false
-  $('who').textContent='@'+p.name
+  $('filter').value=''
+  $('who').textContent=$('userName').textContent='@'+p.name
   $('mail').textContent=p.email||'Почта не указана'
-  $('usage').textContent='Размер зашифрованного профиля · '+(vaultSize()/1048576).toFixed(2)+' МБ'
+  $('usage').textContent=(vaultSize()/1048576).toFixed(2)+' МБ на этом устройстве'
   $('pubkey').textContent=state().identity
   $('optionSearch').value='';$('optionSearch').oninput()
-  options();modal('account')
+  options();showPage()
+  hide('home',true);document.querySelector('header').hidden=true
+  hide('account',false)
+  for(const b of document.querySelectorAll('footer button'))b.classList.toggle('active',b.id==='profile')
 })
+let edge
+$('account').addEventListener('touchstart',e=>{edge=e.touches[0]},{passive:true})
+$('account').addEventListener('touchend',e=>{
+  const end=e.changedTouches[0]
+  if(page&&edge?.clientX<38&&end.clientX-edge.clientX>72&&Math.abs(end.clientY-edge.clientY)<44)showPage()
+  edge=null
+},{passive:true})
 click('trychat',()=>$('scratch').click())
 click('scratch',async()=>{
   if(!find(scratchID))await command('scratch',{enabled:true})
-  $('account').close()
+  hide('account',true)
   calls=contacts=false
   await openChat(scratchID)
 })
@@ -322,13 +361,18 @@ async function encodeBlob(blob){
   return btoa(raw)
 }
 
+function avatar(node,c){
+  node.className=c.id===me()?'saved':c.id===scratchID?'labIcon':'face'+(parseInt(c.id[0],16)%5)
+  node.textContent=localOnly(c.id)?'':Array.from(title(c).trim())[0]?.toUpperCase()||'•'
+  if(c.id===scratchID)node.innerHTML='<img src="./ducky.svg" alt="">'
+}
 function list(){
   const q=$('filter').value.toLowerCase()
   $('list').replaceChildren()
-  $('home').querySelector('h1').textContent=calls?'Звонки':contacts?'Контакты':'Чаты'
+  document.querySelector('header h1').textContent=calls?'Звонки':contacts?'Контакты':'Чаты'
   for(const k of ['contacts','chats','calls'])$(k).classList.toggle('active',k===(calls?'calls':contacts?'contacts':'chats'))
   const visible=state().chats.filter(c=>!c.protected&&!localOnly(c.id))
-  hide('hint',!!visible.length||!!q)
+  hide('hint',!!visible.length||!!q||(!contacts&&!calls&&!!find(scratchID)))
   hide('trychat',contacts||calls||!!find(scratchID))
   $('hint').querySelector('h2').textContent=calls?'Кому позвонить?':contacts?'Добавьте контакт':'Начните переписку'
   $('hint').querySelector('p').textContent=calls?'Свяжите устройства и установите прямое соединение.':'Передайте приглашение лично или примите код от друга.'
@@ -339,10 +383,11 @@ function list(){
     row.tabIndex=0;row.setAttribute('role','button')
     row.onkeydown=e=>{if(e.key==='Enter'&&e.target===row)row.click()}
     const name=el('span',title(c))
-    const status=calls?(online(c.id)?'Аудио или видео':'Нужно подключиться'):c.id===scratchID?'Локальная проверка':c.draft?'Черновик':c.id===me()?'Личные заметки':!c.group?'Ждём ответ':online(c.id)?'Прямая связь':pending(c.id).length?'В очереди · '+pending(c.id).length:'Контакт сохранён'
-    name.append(el('small',status))
-    const icon=el('b',c.id===me()?'':title(c)[0].toUpperCase(),c.id===me()?'saved':'face'+(parseInt(c.id[0],16)%5))
+    const status=calls?(online(c.id)?'Аудио или видео':'Нужно подключиться'):c.id===scratchID?'Только на этом устройстве':c.draft?'Черновик':c.id===me()?'Личные заметки':!c.group?'Ждём ответ':online(c.id)?'Прямая связь':pending(c.id).length?'В очереди · '+pending(c.id).length:'Контакт сохранён'
     const last=c.messages.at(-1)
+    const preview=prefs().previews&&!contacts&&!calls&&!c.draft&&last&&!last.expires
+    name.append(el('small',preview?last.text:status,c.draft?'draft':''))
+    const icon=el('b','');avatar(icon,c)
     row.append(icon,name)
     if(calls&&online(c.id)){
       const box=el('span','','callbuttons')
@@ -361,22 +406,30 @@ function list(){
   }
 }
 function render(){
-  if(!state())return
+  if(!state()||!$('account').hidden)return
   const c=current()
   document.querySelector('header').hidden=!!c
   hide('home',!!c);hide('chat',!c);document.querySelector('footer').hidden=!!c
   if(!c)return list()
   const notes=localOnly(c.id),blocked=c.locked||(!notes&&!c.group)
   $('name').textContent=c.locked?'Секретный чат':title(c)
-  $('status').textContent=c.locked?'Закрыт':notes?'На устройстве':online(c.id)?'На связи · MLS':c.group?'Без связи · MLS':'Ждём ответ'
-  hide('connect',notes||c.locked)
+  avatar($('info'),c)
+  $('status').textContent=c.locked?'Закрыт':'Только на устройстве'
+  hide('status',!notes&&!c.locked);hide('connect',notes||c.locked)
   const count=pending(c.id).length
-  $('connect').textContent=online(c.id)?'На связи · параметры':count?'В очереди: '+count+' · Передать сейчас ›':prefs().files_only?'Обмен файлами ›':'Подключиться для чата и звонков ›'
+  $('connect').textContent=online(c.id)?'На связи  ›':count?'В очереди: '+count+' · Передать ›':prefs().files_only?'Обмен файлами ›':'Подключиться ›'
+  hide('routeHint',notes||online(c.id))
+  $('protect').querySelector('span').textContent=c.protected?'Закрыть':'Скрыть чат'
+  $('back').querySelector('span').textContent=calls||contacts?'Назад':'Чаты'
   for(const key of ['audio','camera']){hide(key,notes||blocked);$(key).disabled=!online(c.id)}
   hide('protect',c.id===scratchID)
   $('messages').classList.toggle('shield',c.protected||prefs().shield)
   $('protect').disabled=false
-  if(c.lifetime)$('status').textContent+=' · '+c.lifetime+' с'
+  if(c.lifetime){
+    const ttl=({10:'10 с',60:'1 мин',3600:'1 ч',86400:'1 д',604800:'7 д'})[c.lifetime]
+    if(notes)$('status').textContent='Локально · '+ttl
+    else if(!count||online(c.id))$('connect').textContent+=' · '+ttl
+  }
   $('protect').classList.toggle('active',c.protected)
   $('info').disabled=blocked
   hide('composer',blocked);hide('reveal',!c.locked)
@@ -386,8 +439,14 @@ function render(){
   const lines=c.messages.filter(l=>l.text.toLowerCase().includes(q))
   clearPlayers();$('messages').replaceChildren()
   hide('empty',c.locked||!!lines.length)
-  $('empty').textContent=q?'Ничего не найдено':c.id===scratchID?'Тестовый чат · Проверьте текст, фото, кружки и таймер в меню ☰':notes?'Запишите то, что важно':'Напишите первое сообщение'
+  $('empty').textContent=q?'Ничего не найдено':c.id===scratchID?'Попробуйте отправить фото или кружок. Таймер — в меню по нажатию на утку.':notes?'Запишите то, что важно':'Напишите первое сообщение'
+  let lastDate=''
   for(const line of lines){
+    const date=new Date(line.time*1000)
+    if(date.toDateString()!==lastDate){
+      lastDate=date.toDateString()
+      $('messages').append(el('div',lastDate===new Date().toDateString()?'Сегодня':date.toLocaleDateString('ru',{day:'numeric',month:'long'}),'day'))
+    }
     const row=el('div','',line.mine?'mine':'theirs')
     row.tabIndex=0;row.setAttribute('role','button')
     if(line.reply)row.append(el('blockquote',c.messages.find(m=>m.id===line.reply)?.text||'Сообщение недоступно'))
@@ -417,21 +476,31 @@ async function home(){
   active=null;cancel();field.value=$('filter').value=$('query').value=''
   for(const id of ['actions','settings','secret'])$(id).close()
   clearPlayers();discardClip();resetPicture()
+  $('detailName').textContent=$('contactMark').textContent=$('info').textContent=''
   $('messages').replaceChildren();$('emojis').replaceChildren()
   $('name').textContent=$('identity').textContent=''
   $('exchange').close()
   hide('findbar',true);render()
 }
 async function openChat(id){
+  hide('account',true)
   if(active)await home()
   $('filter').value='';active=id;say('')
   if(!current().locked)await command('read',{id})
   field.value=current().draft;render()
 }
 click('back',home)
-click('chats',()=>{calls=contacts=false;$('filter').value='';list()})
-click('calls',()=>{calls=true;contacts=false;$('filter').value='';list()})
-click('contacts',()=>{calls=false;contacts=true;$('filter').value='';list()})
+$('name').onclick=$('status').onclick=()=>$('info').click()
+let startEdge
+$('thread').addEventListener('touchstart',e=>{startEdge=e.touches[0]},{passive:true})
+$('thread').addEventListener('touchend',e=>{
+  const end=e.changedTouches[0]
+  if(startEdge?.clientX<32&&end.clientX-startEdge.clientX>80&&Math.abs(end.clientY-startEdge.clientY)<40)home().catch(closeAll)
+  startEdge=null
+},{passive:true})
+click('chats',()=>{calls=contacts=false;hide('account',true);$('filter').value='';render()})
+click('calls',()=>{calls=true;contacts=false;hide('account',true);$('filter').value='';render()})
+click('contacts',()=>{calls=false;contacts=true;hide('account',true);$('filter').value='';render()})
 $('filter').oninput=()=>{say('');list()}
 submit('lookup',async()=>{
   const pass=$('filter').value
@@ -452,7 +521,7 @@ submit('lookup',async()=>{
     say('Ничего не найдено')
   }finally{searching=false;render()}
 })
-click('search',()=>{hide('findbar',false);$('query').focus()})
+click('search',()=>{$('settings').close();hide('findbar',false);$('query').focus()})
 $('query').oninput=render
 click('done',()=>{$('query').value='';hide('findbar',true);render()})
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close()
@@ -511,6 +580,8 @@ for(const k of ['reply','edit'])click(k,async()=>{
 click('cancel',()=>{cancel();render()})
 click('info',()=>{
   const c=current()
+  $('detailName').textContent=title(c)
+  avatar($('contactMark'),c)
   $('ttl').value=c.lifetime
   $('pin').textContent=c.pinned?'Открепить':'Закрепить'
   $('securityInfo').textContent=localOnly(c.id)?'Локальное зашифрованное хранилище. Сообщения остаются здесь.':'Сквозное шифрование MLS · Сверьте этот ключ Ed25519 с ключом в настройках собеседника лично.'
@@ -532,6 +603,7 @@ click('unprotect',async()=>{
   }
 })
 click('protect',async()=>{
+  $('settings').close()
   const c=current()
   if(c.protected&&!c.locked){endCall(true);return home()}
   $('phrase').reset();$('warning').textContent=''
@@ -846,8 +918,8 @@ function incomingCall({id,event}){
   if(event.action==='offer')beginCall(id,event.video,event)
   else if(call?.id===id)call.peer.handle(event).catch(()=>endCall())
 }
-click('audio',()=>beginCall(active,false))
-click('camera',()=>beginCall(active,true))
+click('audio',()=>{$('settings').close();beginCall(active,false)})
+click('camera',()=>{$('settings').close();beginCall(active,true)})
 click('accept',async()=>{
   const c=call
   hide('accept',true);$('calltext').textContent='Соединяем…'
@@ -880,6 +952,7 @@ document.addEventListener('visibilitychange',expire)
 const players=new Set()
 let capture=null
 function clearPlayers(){
+  for(const v of document.querySelectorAll('.disc video'))v.pause()
   for(const url of players)URL.revokeObjectURL(url)
   players.clear()
 }
@@ -888,7 +961,7 @@ function showClip(row,line){
   const b=el('button','','disc')
   const video=el('video','')
   video.playsInline=true
-  video.preload='metadata'
+  video.preload='auto'
   video.muted=false
   const bytes=Uint8Array.from(atob(line.clip.data),v=>v.charCodeAt(0))
   const url=URL.createObjectURL(new Blob([bytes],{type:line.clip.mime}))
@@ -900,9 +973,30 @@ function showClip(row,line){
   }
   video.src=url
   b.setAttribute('aria-label','Воспроизвести или приостановить кружок')
-  b.append(video)
+  const ring=$('lens').querySelector('.ring').cloneNode(true)
+  const duration=el('span','','duration')
+  const update=()=>{
+    const total=video.duration
+    const known=Number.isFinite(total)&&total>0
+    const value=known&&video.paused&&!video.currentTime?total:video.currentTime
+    duration.textContent=known||value?clock(value):'Кружок'
+    progress(ring,known?video.currentTime/total:0)
+  }
+  video.ontimeupdate=video.ondurationchange=update
+  video.onended=()=>{video.currentTime=0;update()}
+  b.append(video,ring)
+  row.append(duration)
+  update()
+  let longPress,held=false
+  b.onpointerdown=()=>{
+    held=false
+    longPress=setTimeout(()=>{if(b.isConnected){held=true;video.pause();actions(line)}},480)
+  }
+  b.onpointerup=b.onpointercancel=b.onpointerleave=()=>clearTimeout(longPress)
+  b.onkeydown=e=>e.stopPropagation()
   b.onclick=e=>{
     e.stopPropagation()
+    if(held){held=false;return}
     if(!video.paused){video.pause();return}
     for(const v of document.querySelectorAll('.disc video'))v.pause()
     video.play().catch(()=>say('Ваш браузер не поддерживает этот формат.'))
@@ -911,12 +1005,17 @@ function showClip(row,line){
   video.onpause=()=>b.classList.remove('playing')
   row.append(b)
 }
+function clock(seconds){return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0')}
+function progress(ring,fraction){
+  ring.querySelector('circle').setAttribute('stroke-dashoffset',String(100-100*Math.min(1,fraction||0)))
+}
 function stopTracks(c){
   clearInterval(c.timer)
   if(c.rec?.state==='recording')c.rec.stop()
   c.stream?.getTracks().forEach(t=>t.stop())
 }
 function discardClip(){
+  clearTimeout(holdTimer);holding=false
   const c=capture;capture=null
   if(c){
     stopTracks(c)
@@ -925,17 +1024,43 @@ function discardClip(){
   }
   $('recorder').close()
 }
+let holdTimer,holding=false,skipClick=false
+$('record').onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0||mode||field.value)return
+  skipClick=false
+  holdTimer=setTimeout(()=>{
+    if(!active||document.hidden)return
+    openLens()
+    if(capture){holding=skipClick=true;$('capture').click()}
+  },340)
+}
+function releaseHold(e){
+  clearTimeout(holdTimer)
+  if(!holding)return
+  holding=false
+  if(e.type==='pointercancel'||!capture?.rec||e.clientX<innerWidth*.45)discardClip()
+  else stopTracks(capture)
+}
+document.addEventListener('pointerup',releaseHold,true)
+document.addEventListener('pointercancel',releaseHold,true)
 click('record',()=>{
+  if(skipClick){skipClick=false;return}
+  openLens()
+})
+function openLens(){
   if(!window.MediaRecorder||!navigator.mediaDevices)return say('Браузер не поддерживает запись.')
   if(field.value||mode)return say('Завершите редактирование текста перед записью.')
   capture={id:active}
+  hide('watch',true);hide('retake',true)
+  progress($('lens'),0)
   hide('preview',true);hide('capture',false);hide('stop',true);hide('sendclip',true)
   $('capture').disabled=false
-  $('elapsed').textContent='До 15 секунд. Отправка только после просмотра. Собеседник сможет сохранить видео.'
+  $('elapsed').textContent='До 15 секунд · Камера и микрофон\nПолучатель увидит весь кадр, включая края за кругом.'
   modal('recorder')
-})
+}
 click('capture',async()=>{
   const c=capture,v=$('preview')
+  if(!c)return
   $('capture').disabled=true
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:{width:{ideal:320},height:{ideal:320},aspectRatio:{ideal:1},frameRate:{ideal:20},facingMode:'user'}})
@@ -957,24 +1082,39 @@ click('capture',async()=>{
       stopTracks(c)
       if(c!==capture)return
       hide('stop',true)
-      if(!size||size>635000){$('elapsed').textContent='Запишите более короткий кружок.';return}
+      if(!size||size>635000){hide('retake',false);$('elapsed').textContent='Запишите более короткий кружок.';return}
       c.blob=new Blob(chunks,{type:type.split(';')[0]})
       c.url=URL.createObjectURL(c.blob)
-      v.pause();v.autoplay=false;v.muted=false;v.srcObject=null;v.controls=true;v.src=c.url
-      $('elapsed').textContent='Проверьте запись перед отправкой'
+      v.pause();v.autoplay=false;v.muted=false;v.srcObject=null;v.controls=false;v.src=c.url
+      hide('watch',false);hide('retake',false)
+      c.length=(performance.now()-begin)/1000
+      progress($('lens'),0)
+      $('elapsed').textContent=clock(c.length)+' · Проверьте перед отправкой'
       hide('sendclip',false);$('sendclip').disabled=false
     }
     const begin=performance.now()
     hide('capture',true);hide('stop',false)
-    $('elapsed').textContent='Запись · 0 с'
+    $('elapsed').textContent='Запись · 0:00 / 0:15'
     rec.start(300)
     c.timer=setInterval(()=>{
-      const sec=Math.floor((performance.now()-begin)/1000)
-      $('elapsed').textContent='Запись · '+sec+' с'
+      const sec=(performance.now()-begin)/1000
+      progress($('lens'),sec/15)
+      $('elapsed').textContent='Запись · '+clock(sec)+' / 0:15'+(holding?'\nОтпустите для просмотра · Влево для отмены':'')
       if(sec>=15)stopTracks(c)
     },200)
   }catch{if(c===capture){discardClip();say('Проверьте разрешения камеры, микрофона и поддержку видеозаписи.')}}
 })
+click('watch',async()=>{
+  const v=$('preview')
+  if(v.paused)await v.play()
+  else v.pause()
+})
+$('preview').onplay=()=>$('watch').textContent='Ⅱ'
+$('preview').onpause=()=>$('watch').textContent='▶'
+$('preview').ontimeupdate=()=>{
+  if(capture?.blob)progress($('lens'),$('preview').currentTime/capture.length)
+}
+click('retake',()=>{discardClip();openLens()})
 click('stop',()=>stopTracks(capture))
 click('discard',discardClip)
 $('recorder').oncancel=discardClip

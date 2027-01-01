@@ -5,13 +5,13 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; media-src blob:; img-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
 <link rel="icon" href="./ducky.svg"><link rel="apple-touch-icon" href="./apple.png"><title>Ducky · Личный чат</title>
-<link rel="stylesheet" href="./style.css?v=iris2">
-<script type="module" src="./app.js?v=iris2"></script>
+<link rel="stylesheet" href="./style.css?v=lake3">
+<script type="module" src="./app.js?v=lake3"></script>
 </head><body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
 <symbol id="phone" viewBox="0 0 24 24"><path d="M7 3H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-4l-5-2-2 2a15 15 0 0 1-6-6l2-2-2-5z"/></symbol>
 <symbol id="video" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="4"/><path d="m16 10 6-3v10l-6-3"/></symbol>
-<symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></symbol>
+<symbol id="padlock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></symbol>
 <symbol id="find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></symbol>
 <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
 
@@ -21,7 +21,15 @@
 <symbol id="compose" viewBox="0 0 24 24"><path d="M13 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-7M9 12 19 2l3 3-10 10-4 1Z"/></symbol>
 <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></symbol>
 <symbol id="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/></symbol>
-<symbol id="swap" viewBox="0 0 24 24"><path d="M4 8h16l-5-5M20 16H4l5 5"/></symbol></defs></svg>
+<symbol id="swap" viewBox="0 0 24 24"><path d="M4 8h16l-5-5M20 16H4l5 5"/></symbol><symbol id="chevron" viewBox="0 0 24 24"><path d="m15 3-9 9 9 9"/></symbol>
+<symbol id="storage" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8Z"/></symbol>
+<symbol id="brush" viewBox="0 0 24 24"><path d="M9 13 18.5 2.8a2 2 0 0 1 2.8 2.8L11 15M10 14c3 3 0 8-8 7 4-2 1-6 5-7 1-.5 2-.5 3 0Z"/></symbol>
+<symbol id="helpIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.3 2.7c-1 .5-1.3 1-1.3 2M12 17h.01"/></symbol>
+<symbol id="shieldIcon" viewBox="0 0 24 24"><path d="M12 2 3 6c0 8 2 12 9 16 7-4 9-8 9-16zM8 12l3 3 5-6"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><path d="m10 2 4 0 .6 2.5 2 .9L19 4l2 3-1.5 2.2.6 1.4 2 .6v3l-2.3.5-.8 1.8 1.2 2.1-2.6 2.3-2.1-1.4-1.5.6-.5 2.1h-3.3l-.6-2.3-1.6-.7-2.2 1.3-2.4-2.6 1.3-2-.8-1.8-2.2-.5v-3l2.4-.7.7-1.8-1.2-2L6 4l2.2 1.2 1.4-.7z"/><circle cx="12" cy="12" r="3.6"/></symbol>
+<symbol id="paperclip" viewBox="0 0 24 24"><path d="m9 13 7.8-8a3.2 3.2 0 1 1 4.5 4.5L10.6 20.2a5.3 5.3 0 0 1-7.5-7.5L13.7 2.1M17 9l-8.6 8.5a1.7 1.7 0 0 1-2.4-2.4l9.6-9.6"/></symbol>
+<symbol id="camring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><rect x="6" y="8" width="9" height="8" rx="2"/><path d="m15 11 3-2v6l-3-2"/></symbol>
+</defs></svg>
 
 <main>
 <div id="gate">
@@ -35,55 +43,92 @@
 </form>
 <small>Ключи и чаты остаются в этом браузере. Очистка данных сайта, приватный режим или потеря пароля могут навсегда лишить доступа. Независимого аудита пока нет.</small>
 </div>
-<header hidden><strong><img src="./ducky.svg" alt="">Ducky</strong>
-<button id="transfer" aria-label="Обмен"><svg><use href="#swap"/></svg></button><button id="lock" aria-label="Заблокировать"><svg><use href="#lock"/></svg></button></header>
+<header hidden><button id="transfer" aria-label="Обмен"><svg><use href="#swap"/></svg></button>
+<div class="top"><h1>Чаты</h1><button id="lock" aria-label="Заблокировать"><svg><use href="#padlock"/></svg></button></div>
+<button id="add" aria-label="Добавить"><svg><use href="#compose"/></svg></button></header>
 <section id="home" hidden>
-<div class="top"><h1>Чаты</h1><button id="add" aria-label="Добавить"><svg><use href="#compose"/></svg></button></div>
 <form id="lookup" autocomplete="off"><svg><use href="#find"/></svg><input id="filter" type="text" enterkeyhint="search" placeholder="Поиск" aria-label="Поиск" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"><button aria-label="Искать" type="submit">↵</button></form>
 <div id="list"></div>
 <div id="hint"><img src="./ducky.svg" alt=""><h2>Начните переписку</h2><p>Пригласите человека с другого устройства или примите его приглашение.</p><button id="join">Связать устройства</button><button id="trychat">Открыть тестовый чат</button></div>
 </section>
 <section id="chat" hidden>
-<div class="contact"><button id="back" aria-label="Назад">‹</button><div class="person"><h1 id="name"></h1><small id="status"></small></div>
-<button id="audio" aria-label="Аудиозвонок" disabled><svg><use href="#phone"/></svg></button>
-<button id="camera" aria-label="Видеозвонок" disabled><svg><use href="#video"/></svg></button>
-<button id="protect" aria-label="Секретный чат" disabled><svg><use href="#lock"/></svg></button>
-<button id="info" aria-label="Настройки"><svg><use href="#menu"/></svg></button></div><button id="connect">Установить связь</button>
+<div class="contact"><button id="back" aria-label="Назад"><svg><use href="#chevron"/></svg><span>Чаты</span></button>
+<div class="person"><h1 id="name"></h1><small id="status"></small><button id="connect"></button></div>
+<button id="info" aria-label="Профиль и настройки чата"></button></div>
 <div id="findbar" hidden><input id="query" placeholder="Найти в чате" type="search"><button id="done">Готово</button></div>
 <div id="thread" aria-live="polite">
 <div id="empty">Здесь пока нет сообщений</div><button id="reveal" hidden>Открыть по фразе</button><div id="messages"></div></div>
 
 <div id="context" hidden><span></span><button id="cancel" aria-label="Отменить">×</button></div>
-<form id="composer"><button type="button" id="search" aria-label="Поиск"><svg><use href="#find"/></svg></button><button id="attach" type="button" aria-label="Фото"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><circle cx="8" cy="9" r="2"/><path d="m4 19 6-6 3 3 4-5 5 5"/></svg></button><button id="record" type="button" aria-label="Записать кружок"><svg><use href="#round"/></svg></button><textarea aria-label="Текст сообщения" rows="1" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Сообщение" maxlength="4096" disabled></textarea><button type="submit" disabled aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button></form>
+<form id="composer"><button id="attach" type="button" aria-label="Прикрепить фото"><svg><use href="#paperclip"/></svg></button><button id="record" type="button" aria-label="Записать кружок"><svg><use href="#camring"/></svg></button><textarea aria-label="Текст сообщения" rows="1" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Сообщение" maxlength="4096" disabled></textarea><button type="submit" disabled aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button></form>
 </section>
 
 <div id="note" role="status"></div>
-<footer hidden><button id="contacts"><svg><use href="#people"/></svg>Контакты</button><button id="calls"><svg><use href="#phone"/></svg>Звонки</button><button id="chats"><svg><use href="#bubble"/></svg>Чаты</button><button id="profile"><svg><use href="#profileIcon"/></svg>Настройки</button></footer>
-</main>
-<dialog id="account">
-<div class="bar"><h2>Настройки</h2><button data-close>Готово</button></div>
-<input type="search" id="optionSearch" placeholder="Поиск настроек" aria-label="Поиск настроек" autocomplete="off">
-<details><summary id="who"></summary><p id="mail"></p><p>Имя и почта действуют на этом устройстве. Восстановления нет.</p><p>Ваш ключ Ed25519</p><small id="pubkey"></small></details>
-<div class="optiongroup"><h3>Конфиденциальность</h3>
-<label>Автоблокировка<select id="idle"><option value="30">30 секунд</option><option value="10">10 секунд</option><option value="60">1 минута</option><option value="180">3 минуты</option><option value="300">5 минут</option></select></label>
-<label>Запретить копирование<input type="checkbox" id="shield"></label>
-<label>Отклонять входящие звонки<input type="checkbox" id="reject_calls"></label>
-<p>В секретных чатах запрет копирования включён всегда. Safari допускает снимки экрана. Прямые звонки раскрывают IP собеседнику.</p></div>
-<div class="optiongroup"><h3>Данные и сеть</h3>
-<label>Только обмен файлами<input type="checkbox" id="files_only"></label>
-<p>Отключает прямые соединения и звонки. Передавайте зашифрованные пакеты файлом или кодом. Сайт и сервис передачи по-прежнему видят ваши подключения.</p>
-<p id="usage"></p></div>
-<div class="optiongroup"><h3>Оформление</h3>
-<label>Тема<select id="theme"><option value="system">Системная</option><option value="light">Светлая</option><option value="dark">Тёмная</option><option value="oled">Чёрная</option></select></label>
-<label>Акцент<select id="accent"><option value="orange">Мандарин</option><option value="blue">Синий</option><option value="indigo">Индиго</option><option value="pink">Ягодный</option><option value="teal">Бирюзовый</option></select></label>
-<label>Крупный текст<input type="checkbox" id="large"></label>
-<label>Компактные чаты<input type="checkbox" id="compact"></label></div>
-<div class="optiongroup"><h3>Разработка</h3><button id="scratch"></button><button id="erase">Удалить тестовый чат</button><p>Отдельная зашифрованная история на этом устройстве. Без собеседника и отправки в сеть.</p></div>
+<section id="account" hidden>
+<div class="prefNav"><button id="prefBack"><svg><use href="#chevron"/></svg>Назад</button><h2 id="prefTitle">Настройки</h2></div>
+<div id="prefScroll">
+<div id="directory">
+<div class="searchbox"><svg><use href="#find"/></svg><input type="search" id="optionSearch" placeholder="Поиск" aria-label="Поиск настроек" autocomplete="off"></div>
+<button id="myCard" data-page="personal"><img src="./ducky.svg" alt=""><b id="who"></b><span>Мой профиль</span></button>
+<div class="bundle">
+<button data-page="privacy"><i class="blue"><svg><use href="#padlock"/></svg></i>Конфиденциальность</button>
+<button data-page="network"><i class="green"><svg><use href="#storage"/></svg></i>Данные и память</button>
+<button data-page="look"><i class="cyan"><svg><use href="#brush"/></svg></i>Оформление</button>
+</div>
+<div class="bundle">
+<button data-page="voice"><i class="purple"><svg><use href="#phone"/></svg></i>Звонки</button>
+<button data-page="lab"><i class="amber"><svg><use href="#bubble"/></svg></i>Тестовый чат</button>
+</div>
+<div class="bundle">
+<button data-page="help"><i class="blue"><svg><use href="#helpIcon"/></svg></i>Помощь</button>
+<button id="secureNow"><i class="gray"><svg><use href="#shieldIcon"/></svg></i>Заблокировать Ducky</button>
+</div>
+<p hidden id="noPref">Ничего не найдено</p>
+</div>
+<div id="personal" class="subpage" hidden>
+<div class="bundle identity"><h3>Имя пользователя</h3><b id="userName"></b><h3>Электронная почта</h3><span id="mail"></span></div>
+<p>Имя и почта нужны для входа только на этом устройстве. Почта не восстанавливает доступ.</p>
+<div class="bundle identity"><h3>Ваш ключ Ed25519</h3><small id="pubkey"></small></div><p>Сравните этот ключ с тем, что собеседник видит в настройках вашего чата.</p>
+</div>
+<div id="privacy" class="subpage" hidden>
+<div class="bundle"><label>Автоблокировка<select id="idle"><option value="30">30 секунд</option><option value="60">1 минута</option><option value="180">3 минуты</option><option value="300">5 минут</option></select></label></div>
+<p id="idleHelp"></p>
+<div class="bundle"><label>Запретить копирование<input type="checkbox" id="shield"></label></div>
+<p>Отключает выделение и копирование сообщений. В секретных чатах это ограничение действует всегда. Safari позволяет делать снимки экрана.</p>
+<h3>Секретные чаты</h3>
+<div class="bundle identity">Откройте профиль собеседника в чате и нажмите «Скрыть чат». Чтобы вернуться, введите кодовую фразу в поиск чатов и нажмите ↵.</div>
+<p>Ввод фразы виден на экране. История снова скроется через минуту или при выходе.</p>
+</div>
+<div id="network" class="subpage" hidden>
+<div class="bundle"><label>Только обмен файлами<input type="checkbox" id="files_only"></label></div>
+<p>Отключает прямые соединения и звонки. Передавайте зашифрованные пакеты файлом или кодом. Сайт и сервис передачи видят ваши подключения.</p>
+<div class="bundle identity"><h3>Зашифрованный профиль</h3><span id="usage"></span></div>
+<p>Чтобы освободить место, откройте нужный чат, нажмите на аватар и выберите «Очистить историю». Удаление данных Safari сотрёт весь профиль.</p>
+</div>
+<div id="look" class="subpage" hidden>
+<div class="mini"><span>Привет, как дела?</span><span>Отлично!</span></div>
+<div class="bundle"><label>Тема<select id="theme"><option value="system">Системная</option><option value="light">Светлая</option><option value="dark">Тёмная</option><option value="oled">Чёрная</option></select></label>
+<label>Акцент<select id="accent"><option value="blue">Синий</option><option value="orange">Мандарин</option><option value="indigo">Индиго</option><option value="pink">Ягодный</option><option value="teal">Бирюзовый</option></select></label></div>
+<div class="bundle"><label>Крупный текст<input type="checkbox" id="large"></label><label>Текст в списке чатов<input type="checkbox" id="previews"></label><label>Компактные чаты<input type="checkbox" id="compact"></label></div>
+</div>
+<div id="voice" class="subpage" hidden>
+<div class="bundle"><label>Отклонять входящие звонки<input type="checkbox" id="reject_calls"></label></div>
+<p>При включении Ducky автоматически завершит входящий вызов. Вы сможете звонить сами.</p>
+<h3>Защита звонков</h3><div class="bundle identity">Прямой звонок раскрывает IP собеседнику. Сверьте оба ряда эмодзи и полные отпечатки по доверенному каналу. Если они различаются, завершите вызов.</div>
+</div>
+<div id="lab" class="subpage" hidden><div class="bundle"><button id="scratch"></button><button id="erase">Удалить тестовый чат</button></div><p>Проверяйте сообщения, фото, кружки и таймеры без собеседника. Всё останется в зашифрованном профиле. После удаления можно создать новый пустой чат.</p></div>
+<div id="help" class="subpage" hidden>
+<h3>Как записать кружок</h3><div class="bundle identity">Нажмите камеру в поле ввода, затем красную кнопку. Если доступ к камере уже разрешён, удерживайте значок камеры для быстрой записи. Отпустите для просмотра или сдвиньте влево для отмены. Отправка только после подтверждения. Получатель видит весь кадр.</div>
+<h3>Как начать переписку</h3><div class="bundle identity">В «Чатах» нажмите на карандаш. Создайте приглашение и передайте его лично. Друг откроет его в Ducky и вернёт код ответа. Сверьте ключи в профилях.</div>
+<h3>Почему сообщение в очереди?</h3><div class="bundle identity">Сервер доставки не подключён. Нажмите на статус под именем в чате и передайте пакет файлом или установите прямое соединение. Для звонка оба устройства должны оставаться на странице.</div>
+<p>Ducky для браузера. Независимого аудита безопасности пока нет.</p></div>
 <p id="prefError" role="alert"></p>
-</dialog>
+</div></section>
 <dialog id="photo"><h2>Фотография</h2><img id="sample" alt="Предпросмотр"><p id="pictureNote"></p><button id="sendphoto" class="primary">Отправить</button><button data-close>Отмена</button></dialog>
 <input id="filephoto" type="file" accept="image/jpeg,image/png,image/webp" hidden>
 
+<footer hidden><button id="contacts"><svg><use href="#people"/></svg>Контакты</button><button id="calls"><svg><use href="#phone"/></svg>Звонки</button><button id="chats"><svg><use href="#bubble"/></svg>Чаты</button><button id="profile"><svg><use href="#gear"/></svg>Настройки</button></footer>
+</main>
 <dialog id="exchange">
 <h2>Обмен с контактом</h2>
 <p id="guide"></p>
@@ -100,11 +145,17 @@
 <button class="primary" id="import">Принять код</button>
 <p id="result" role="status"></p><button data-close>Готово</button>
 </dialog>
-<dialog id="settings">
-<h2>Настройки</h2>
-<label>Новые сообщения<select id="ttl"><option value="0">Хранить</option><option value="10">10 секунд</option><option value="60">1 минута</option><option value="3600">1 час</option><option value="86400">Сутки</option><option value="604800">Неделя</option></select></label>
-<p>Ваши новые сообщения, фото и кружки исчезнут через выбранное время с момента отправки. Собеседник может сохранить копию.</p>
-<button id="clearChat">Очистить историю на устройстве</button><button id="pin"></button><button id="unprotect">Снять кодовую фразу</button><p id="securityInfo"></p><p id="identity"></p><button data-close>Готово</button></dialog><dialog id="secret"><h2>Секретный чат</h2><p>Чат исчезнет из списка. Чтобы открыть, введите фразу в поиск и нажмите ↵. Ввод виден на экране. Защищается только местная история. Чат закроется после минуты или выхода из чата. У собеседника своя копия. Пока чат закрыт, приём приостановлен. Восстановления нет.</p>
+<dialog id="settings"><button class="dismiss" data-close>Готово</button><div id="contactMark"></div><h2 id="detailName"></h2>
+<div class="quick">
+<button id="audio"><svg><use href="#phone"/></svg>Звонок</button>
+<button id="camera"><svg><use href="#video"/></svg>Видео</button>
+<button id="search"><svg><use href="#find"/></svg>Поиск</button>
+<button id="protect"><svg><use href="#padlock"/></svg><span>Скрыть чат</span></button></div>
+<p id="routeHint">Для звонков подключитесь к собеседнику через строку под именем в чате.</p>
+<div class="bundle"><label>Удалять через<select id="ttl"><option value="0">Никогда</option><option value="10">10 секунд</option><option value="60">1 минута</option><option value="3600">1 час</option><option value="86400">Сутки</option><option value="604800">Неделя</option></select></label>
+<button id="pin"></button><button id="unprotect">Снять кодовую фразу</button><button id="clearChat">Очистить историю на устройстве</button></div>
+<p>Таймер действует на ваши новые сообщения, фото и кружки с момента отправки. У собеседника могут остаться копии.</p>
+<p id="securityInfo"></p><p id="identity"></p></dialog><dialog id="secret"><h2>Секретный чат</h2><p>Чат исчезнет из списка. Чтобы открыть, введите фразу в поиск и нажмите ↵. Ввод виден на экране. Защищается только местная история. Чат закроется после минуты бездействия или выхода из чата. У собеседника своя копия. Пока чат закрыт, приём приостановлен. Восстановления нет.</p>
 <form id="phrase"><input id="word" type="password" placeholder="Не менее 12 символов" required autocomplete="new-password" minlength="12"><input id="again" type="password" placeholder="Повторите фразу" autocomplete="new-password"><p id="warning" role="alert"></p><button class="primary" type="submit">Закрыть чат</button></form><button data-close>Отмена</button></dialog>
 <dialog id="actions"><h2>Сообщение</h2><div id="emojis"></div><button id="reply">Ответить</button><button id="edit">Изменить</button><button id="remove">Запросить удаление</button><p>Удаление не гарантирует, что у получателя нет копии.</p><button data-close>Назад</button></dialog>
 <dialog id="calling"><div id="screen"><video id="remote" autoplay playsinline></video><video id="local" autoplay playsinline muted></video></div>
@@ -116,7 +167,8 @@
 <div id="controls" hidden><button id="mic">Выкл. микрофон</button><button id="cam">Выкл. камеру</button><button id="flip">Сменить камеру</button></div>
 <button id="hang">Завершить</button></dialog>
 
-<dialog id="recorder"><h2>Видеосообщение</h2>
-<video id="preview" playsinline muted autoplay></video><p id="elapsed" role="status">До 15 секунд. Нужен доступ к камере и микрофону.</p>
-<button id="capture" class="primary">Начать запись</button><button id="stop" hidden>Остановить</button>
-<button id="sendclip" class="primary" hidden>Отправить</button><button id="discard">Отмена</button></dialog></body></html>
+<dialog id="recorder"><div class="recHead"><button id="discard">Отмена</button><b>Видеосообщение</b></div>
+<div id="lens"><svg class="ring" viewBox="0 0 100 100"><circle pathLength="100" cx="50" cy="50" r="48"/></svg><svg class="beforeRec"><use href="#camring"/></svg><video id="preview" hidden playsinline muted autoplay></video><button id="watch" hidden aria-label="Воспроизвести">▶</button></div>
+<p id="elapsed" role="status"></p>
+<div class="recButtons"><button id="capture" aria-label="Начать запись"></button><button id="stop" hidden aria-label="Остановить"></button>
+<button id="retake" hidden>Перезаписать</button><button id="sendclip" hidden>Отправить ↑</button></div></dialog></body></html>
