@@ -5,8 +5,8 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; media-src blob:; img-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
 <link rel="icon" href="./ducky.svg"><link rel="apple-touch-icon" href="./apple.png"><title>Ducky · Личный чат</title>
-<link rel="stylesheet" href="./style.css?v=lake3">
-<script type="module" src="./app.js?v=lake3"></script>
+<link rel="stylesheet" href="./style.css?v=wave4">
+<script type="module" src="./app.js?v=wave4"></script>
 </head><body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
 <symbol id="phone" viewBox="0 0 24 24"><path d="M7 3H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-4l-5-2-2 2a15 15 0 0 1-6-6l2-2-2-5z"/></symbol>
@@ -55,6 +55,7 @@
 <div class="contact"><button id="back" aria-label="Назад"><svg><use href="#chevron"/></svg><span>Чаты</span></button>
 <div class="person"><h1 id="name"></h1><small id="status"></small><button id="connect"></button></div>
 <button id="info" aria-label="Профиль и настройки чата"></button></div>
+<div id="player" hidden><button id="toggleClip" aria-label="Пауза"></button><div><b id="clipName"></b><small>Видеосообщение</small></div><button id="speed" aria-label="Скорость">1×</button><button id="collapse" aria-label="Свернуть">×</button><progress id="played" max="1" value="0"></progress></div>
 <div id="findbar" hidden><input id="query" placeholder="Найти в чате" type="search"><button id="done">Готово</button></div>
 <div id="thread" aria-live="polite">
 <div id="empty">Здесь пока нет сообщений</div><button id="reveal" hidden>Открыть по фразе</button><div id="messages"></div></div>
@@ -118,7 +119,7 @@
 </div>
 <div id="lab" class="subpage" hidden><div class="bundle"><button id="scratch"></button><button id="erase">Удалить тестовый чат</button></div><p>Проверяйте сообщения, фото, кружки и таймеры без собеседника. Всё останется в зашифрованном профиле. После удаления можно создать новый пустой чат.</p></div>
 <div id="help" class="subpage" hidden>
-<h3>Как записать кружок</h3><div class="bundle identity">Нажмите камеру в поле ввода, затем красную кнопку. Если доступ к камере уже разрешён, удерживайте значок камеры для быстрой записи. Отпустите для просмотра или сдвиньте влево для отмены. Отправка только после подтверждения. Получатель видит весь кадр.</div>
+<h3>Как записать кружок</h3><div class="bundle identity">Нажмите камеру, чтобы начать запись. Синяя стрелка сразу отправит кружок. «Просмотр» остановит запись без отправки. При удержании камеры сдвиньте палец вверх для записи без рук или влево для отмены. Отпустите для просмотра. Лимит — 15 секунд. В секретных чатах коснитесь кружка, чтобы открыть его со звуком.</div>
 <h3>Как начать переписку</h3><div class="bundle identity">В «Чатах» нажмите на карандаш. Создайте приглашение и передайте его лично. Друг откроет его в Ducky и вернёт код ответа. Сверьте ключи в профилях.</div>
 <h3>Почему сообщение в очереди?</h3><div class="bundle identity">Сервер доставки не подключён. Нажмите на статус под именем в чате и передайте пакет файлом или установите прямое соединение. Для звонка оба устройства должны оставаться на странице.</div>
 <p>Ducky для браузера. Независимого аудита безопасности пока нет.</p></div>
@@ -167,8 +168,13 @@
 <div id="controls" hidden><button id="mic">Выкл. микрофон</button><button id="cam">Выкл. камеру</button><button id="flip">Сменить камеру</button></div>
 <button id="hang">Завершить</button></dialog>
 
-<dialog id="recorder"><div class="recHead"><button id="discard">Отмена</button><b>Видеосообщение</b></div>
-<div id="lens"><svg class="ring" viewBox="0 0 100 100"><circle pathLength="100" cx="50" cy="50" r="48"/></svg><svg class="beforeRec"><use href="#camring"/></svg><video id="preview" hidden playsinline muted autoplay></video><button id="watch" hidden aria-label="Воспроизвести">▶</button></div>
-<p id="elapsed" role="status"></p>
-<div class="recButtons"><button id="capture" aria-label="Начать запись"></button><button id="stop" hidden aria-label="Остановить"></button>
-<button id="retake" hidden>Перезаписать</button><button id="sendclip" hidden>Отправить ↑</button></div></dialog></body></html>
+<dialog id="recorder" aria-label="Запись кружка">
+<div id="lens"><svg class="ring" viewBox="0 0 100 100"><circle pathLength="100" cx="50" cy="50" r="49"/></svg><video id="preview" hidden playsinline muted></video><button id="watch" hidden aria-label="Воспроизвести">▶</button></div>
+<p id="recHint" role="status"></p>
+<div class="tools">
+<button id="switchLens" hidden aria-label="Сменить камеру"><svg viewBox="0 0 24 24"><path d="M2 7h4l2-3h8l2 3h4v13H2zM8 12a4 4 0 0 1 7-2l1 2m0-3v3h-3m3 2a4 4 0 0 1-7 2l-1-2m0 3v-3h3"/></svg></button>
+<button id="torch" hidden aria-label="Фонарик" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M14 2 5 14h6l-1 8 9-13h-6z"/><path class="off" d="m3 3 18 18"/></svg></button>
+<button id="stop" hidden>Просмотр</button><button id="retake" hidden>Перезаписать</button>
+<button id="pauseClip" hidden aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M8 6v12M16 6v12"/></svg></button></div>
+<div class="dock"><span id="elapsed"></span><button id="discard">Отмена</button>
+<button id="sendclip" hidden aria-label="Отправить кружок"><svg viewBox="0 0 24 24"><path d="M12 21V4M4 12l8-8 8 8"/></svg></button></div></dialog></body></html>

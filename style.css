@@ -389,29 +389,15 @@ footer #chats.active svg use{stroke:var(--accent)}
 @media(max-width:370px){#chat #back span,#prefBack{font-size:14px}.prefNav h2{font-size:15px}#prefBack{max-width:32px;overflow:hidden;font-size:0}#prefBack svg{flex:none}.bundle button,.bundle label{font-size:16px;padding:7px 10px;gap:8px}}
 @media(prefers-reduced-motion:no-preference){.subpage:not([hidden]){animation:arrive .18s ease-out}}
 #messages .clip{position:relative}
-.disc,#preview{width:min(61vw,258px);height:min(61vw,258px)}
-.disc{border:2px solid #ffffffdd;box-shadow:0 1px 5px #21413530}
 .disc .ring,#lens .ring{position:absolute;inset:0;height:100%;width:100%;transform:rotate(-90deg);pointer-events:none;fill:none;stroke:#fff;stroke-width:1.5;stroke-dasharray:100;stroke-dashoffset:100;stroke-linecap:round;z-index:1}
 .disc .ring{filter:drop-shadow(0 0 1px #15151a99)}
-.disc:not(.playing):after{background:#16161755;backdrop-filter:blur(6px);font-size:19px;color:white}
 .duration{position:absolute;left:0;bottom:0;font-weight:550;font-variant-numeric:tabular-nums}
 #recorder{width:min(100vw,660px);height:100dvh;max-height:100dvh;max-width:none;border-radius:0;padding:max(10px,env(safe-area-inset-top)) 16px max(22px,env(safe-area-inset-bottom));background:#111923b8;color:white}
 #recorder[open]{display:flex;flex-direction:column;align-items:center}
 #recorder::backdrop{background:#16222c70;backdrop-filter:blur(22px)}
-.recHead{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;position:relative;font-size:17px}
-#recorder #discard{position:absolute;width:auto;left:0;background:none;color:white;padding:4px 0;font-size:16px;font-weight:400}
 #lens{width:min(78vw,49dvh,350px);aspect-ratio:1;position:relative;margin:auto;display:grid;place-items:center;flex-shrink:0;background:#ffffff14;border:1px solid #ffffff45;border-radius:50%}
-#lens .beforeRec{position:absolute;width:28%;height:28%;fill:none;stroke:#ffffffa8;stroke-width:1}
 #lens #preview{width:100%;height:100%;position:absolute}
 #lens #watch{position:absolute;inset:0;width:100%;height:100%;display:grid;place-items:center;margin:0;border-radius:50%;color:white;background:none;font-size:30px;text-shadow:0 0 12px #0008}
-#elapsed{white-space:pre-line;color:white;line-height:1.6;font-variant-numeric:tabular-nums;font-size:15px;max-width:305px}
-.recButtons{width:100%;display:flex;align-items:center;justify-content:center;min-height:92px;gap:12px}
-#recorder .recButtons button{margin:0;background:#ffffff1f;color:white;border-radius:32px;width:auto;font-size:16px;padding:13px 17px}
-#recorder #sendclip{background:#0984ff}
-#recorder #capture,#recorder #stop{border:3px solid white;width:76px;height:76px;border-radius:50%;display:grid;place-items:center;padding:0;background:transparent}
-#capture:before,#stop:before{content:'';width:61px;height:61px;border-radius:50%;background:#ff4339}
-#stop:before{height:31px;width:31px;border-radius:7px}
-@media(max-height:520px){#lens{width:38dvh}.recButtons{min-height:76px}#elapsed{font-size:13px;margin:6px auto}}
 #messages .clip{background:none;box-shadow:none;padding:0}
 #messages .clip time{float:right;clear:both;margin-right:0}
 #messages .clip:has(.still) time{position:absolute;bottom:2px;right:6px;background:#15151a80}
@@ -435,6 +421,63 @@ body.dark.oled #thread{background:#000}
 .dark.oled #chat:before{display:none}
 #chat #messages .day,#empty,#messages .duration,#messages .clip time{background:#19343173}
 #chat #empty{font-weight:500}
-#recorder #discard{font-size:15px}
-#recorder .recHead b{font-size:16px}
-@media(max-width:355px){#recorder .recHead{justify-content:flex-end;padding-right:7px}#recorder .recButtons button{font-size:14px;padding:12px}}
+#messages .clip:has(.disc){width:min(54vw,240px);max-width:100%;flex:none}
+#messages .clip:has(.expanded){width:min(100%,440px,65dvh)}
+.disc{width:100%;height:auto;aspect-ratio:1;display:grid;isolation:isolate}
+.disc video{position:absolute;inset:0}
+.disc:not(.expanded) .ring{display:none}
+.disc .ring,#lens .ring{stroke-width:1;filter:drop-shadow(0 1px 1px #0004)}
+#messages .clip:has(.disc) time{position:absolute;bottom:0;right:0;max-width:65%;text-align:right}
+.duration:after{content:'';display:inline-block;margin-left:5px;width:13px;height:11px;vertical-align:-1px;background:white;clip-path:polygon(0 32%,22% 32%,48% 0,48% 100%,22% 68%,0 68%,0 32%,53% 32%,63% 20%,78% 39%,93% 20%,100% 29%,86% 50%,100% 71%,93% 80%,78% 61%,63% 80%,56% 71%,70% 50%,53% 32%)}
+.clip:has(.expanded) .duration:after{display:none}
+#player{display:flex;align-items:center;position:relative;background:var(--surface);flex:none;height:46px;border-top:1px solid #8882}
+#player div{text-align:center;flex:1;min-width:0;font-size:13px}
+#player b{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#player small{font-size:11px;color:var(--sub)}
+#player button{background:none;color:var(--accent);width:46px;height:44px;margin:0;padding:0;font-size:21px}
+#player #speed{font-size:14px;font-weight:600}
+#player #toggleClip{width:86px;font-weight:800}
+#played{position:absolute;bottom:0;width:100%;height:2px;accent-color:var(--accent);border:0}
+#recorder{background:#0e1a28b8;padding:env(safe-area-inset-top) 16px max(30px,env(safe-area-inset-bottom));overflow:auto}
+#recorder::backdrop{-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)}
+#lens{width:min(84vw,56dvh,430px);border:none}
+#lens #preview{margin:0}
+#recHint{position:absolute;bottom:max(190px,calc(173px + env(safe-area-inset-bottom)));color:white;font-size:13px;text-shadow:0 1px 4px #000}
+#recorder .tools,#recorder .dock{width:96%;display:flex;gap:8px;align-items:center;position:relative;flex:none}
+#recorder .tools{margin-bottom:44px;padding-right:10px}
+#recorder .dock,#recorder .tools button{background:#ffffff17;border:1px solid #ffffff30;border-radius:50px;box-shadow:0 2px 9px #0002,inset 0 1px #fff2}
+#recorder button{font-weight:400;display:grid;place-items:center;padding:0;margin:0;color:white;min-width:44px;width:auto;font-size:15px}
+#recorder button svg{width:24px;height:24px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#recorder #torch[aria-pressed=true]{background:white;color:#101725}
+#torch[aria-pressed=true] .off{display:none}
+#recorder #pauseClip{margin-left:auto}
+#recorder #pauseClip svg{stroke-width:5}
+#recorder.paused #pauseClip svg{display:none}
+#recorder.paused #pauseClip:before{content:'▶'}
+#recorder #stop,#recorder #retake{padding:0 13px;font-size:14px}
+#recorder .dock{height:46px;padding-left:14px}
+#elapsed{font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+#elapsed:before{display:inline-block;content:'';width:10px;height:10px;border-radius:50%;background:#ff3057;margin-right:12px}
+.paused #elapsed:before,.review #elapsed:before{background:#fff7}
+#recorder #discard{position:absolute;left:50%;transform:translateX(-50%);background:none;color:#47b4ff;font-size:16px}
+#recorder #sendclip{position:absolute;right:-8px;width:78px;height:78px;bottom:-13px;background:#229bed;border-radius:50%;box-shadow:0 0 0 7px #60affb44,0 0 0 15px #60affb22,inset 0 1px 2px #fff4}
+#recorder #sendclip svg{width:38px;height:38px;stroke-width:2.7}
+@media(max-width:360px){#recorder .dock{padding-left:8px}#elapsed:before{margin-right:5px}#recorder #sendclip{height:68px;width:68px}#recorder .tools{gap:4px}}
+@media(max-height:510px){#lens{width:40dvh}#recorder .tools{margin-bottom:28px}#recHint{bottom:142px}#recorder{padding-bottom:20px}}
+@media(prefers-reduced-motion:no-preference){
+ #messages .clip:has(.disc){transition:width .26s cubic-bezier(.23,.8,.27,1)}
+ #chat:not([hidden]),#player:not([hidden]),#recorder[open] #lens,dialog[open]:not(#recorder){animation:duckIn .21s cubic-bezier(.2,.85,.25,1)}
+ #recorder #sendclip{animation:popIn .23s ease-out}
+ #composer button,.tools button,#player button{transition:transform .15s,opacity .15s}
+ #composer button:active,.tools button:active,#player button:active{transform:scale(.93)}
+ @keyframes duckIn{from{opacity:0;transform:translateY(9px)}}
+ @keyframes popIn{from{opacity:0;transform:scale(.7)}}
+}
+#player #toggleClip:before{content:'';display:block;width:4px;height:15px;margin:auto;border-inline:4px solid currentColor;border-radius:1px;box-sizing:content-box}
+#player #toggleClip.paused:before{width:0;height:0;border:8px solid transparent;border-right:none;border-left:12px solid currentColor}
+.disc.sealed:not(.expanded),#messages .veilPhoto{background:#243747;color:#fff}
+#messages .veilPhoto{position:relative;display:block;padding:10px 17px;border-radius:20px;font-size:15px;margin:5px 0}
+.disc.sealed:not(.expanded) video{visibility:hidden}
+.disc.sealed:not(.expanded):after{content:'Открыть со звуком';width:85%;height:34px;line-height:34px;font-size:14px;top:64px;background:transparent;backdrop-filter:none}
+.disc.sealed:not(.expanded):before{top:calc(50% - 15px)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
