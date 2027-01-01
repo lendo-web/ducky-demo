@@ -1,41 +1,47 @@
 <!doctype html>
 <html lang="ru">
-<meta charset="utf-8">
+<head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; media-src blob:; img-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
-<title>Ducky · Личный чат</title>
-<link rel="stylesheet" href="./style.css">
-<script type="module" src="./app.js"></script>
-<body>
+<link rel="icon" href="./ducky.svg"><link rel="apple-touch-icon" href="./apple.png"><title>Ducky · Личный чат</title>
+<link rel="stylesheet" href="./style.css?v=round1">
+<script type="module" src="./app.js?v=round1"></script>
+</head><body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
-<symbol id="duck" viewBox="0 0 64 64"><path fill="#ffbd31" d="M54 24c0 6-3 9-7 12 4 3 5 8 3 13C44 63 9 60 5 38c-1-4 1-6 4-5 9 4 14 3 17-1C14 8 53-3 54 24Z"/><path fill="#f68025" d="M48 24q6 3 13 0c4 5-4 10-13 7Z"/><path fill="#ffdf76" d="M15 41q11 1 15-4c7-2 11 6 3 11-7 4-16-1-18-7Z"/><circle cx="42" cy="20" r="3.5" fill="#182e32"/><circle cx="43" cy="19" r="1" fill="white"/></symbol>
 <symbol id="phone" viewBox="0 0 24 24"><path d="M7 3H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-4l-5-2-2 2a15 15 0 0 1-6-6l2-2-2-5z"/></symbol>
 <symbol id="video" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="4"/><path d="m16 10 6-3v10l-6-3"/></symbol>
 <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></symbol>
 <symbol id="find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></symbol>
 <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
-</defs></svg>
+
+<symbol id="people" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M2 21v-1c0-7 16-7 16 0v1M17 4a4 4 0 0 1 0 8m2 3q4 1 3 6"/></symbol>
+<symbol id="bubble" viewBox="0 0 24 24"><path d="M21 11a9 8 0 0 1-12 8l-6 2 1.6-5A9 8 0 1 1 21 11Z"/><path d="M8 11h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.4"/></symbol>
+<symbol id="profileIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="9" r="3.4"/><path d="M5 19q7-9 14 0"/></symbol>
+<symbol id="compose" viewBox="0 0 24 24"><path d="M13 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-7M9 12 19 2l3 3-10 10-4 1Z"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></symbol>
+<symbol id="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/></symbol>
+<symbol id="swap" viewBox="0 0 24 24"><path d="M4 8h16l-5-5M20 16H4l5 5"/></symbol></defs></svg>
 
 <main>
 <div id="gate">
-<svg><use href="#duck"/></svg><h1>Ducky</h1><p id="intro">Загружаем ключевое хранилище…</p>
+<img src="./ducky.svg" alt=""><h1>Ducky</h1><p id="intro">Загружаем ключевое хранилище…</p>
 <form id="login" hidden>
-<input id="loginName" placeholder="Имя пользователя или почта" autocomplete="username" required autocapitalize="none" spellcheck="false">
+<div class="credentials"><input id="loginName" placeholder="Имя пользователя или почта" autocomplete="username" required autocapitalize="none" spellcheck="false">
 <input id="email" type="email" placeholder="Почта · по желанию" autocomplete="off">
 <input id="pass" type="password" minlength="14" maxlength="240" required placeholder="Пароль от 14 символов" autocomplete="current-password">
 <input id="confirm" type="password" placeholder="Повторите пароль" autocomplete="new-password">
-<button class="primary" id="enter">Открыть</button>
+</div><button class="primary" id="enter">Открыть</button>
 </form>
 <small>Ключи и чаты остаются в этом браузере. Очистка данных сайта, приватный режим или потеря пароля могут навсегда лишить доступа. Независимого аудита пока нет.</small>
 </div>
-<header hidden><strong><svg><use href="#duck"/></svg>Ducky</strong>
-<button id="dark" aria-label="Сменить тему">◐</button><button id="profile">Профиль</button><button id="lock"><svg><use href="#lock"/></svg>Закрыть</button></header>
+<header hidden><strong><img src="./ducky.svg" alt="">Ducky</strong>
+<button id="transfer" aria-label="Обмен"><svg><use href="#swap"/></svg></button><button id="lock" aria-label="Заблокировать"><svg><use href="#lock"/></svg></button></header>
 <section id="home" hidden>
-<div class="top"><h1>Чаты</h1><button id="add" class="primary">＋ Добавить</button></div>
-<input id="filter" type="search" placeholder="Поиск на устройстве" autocomplete="off">
+<div class="top"><h1>Чаты</h1><button id="add" aria-label="Добавить"><svg><use href="#compose"/></svg></button></div>
+<form id="lookup" autocomplete="off"><svg><use href="#find"/></svg><input id="filter" type="text" enterkeyhint="search" placeholder="Поиск" aria-label="Поиск" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"><button aria-label="Искать" type="submit">↵</button></form>
 <div id="list"></div>
-<div id="hint"><svg><use href="#duck"/></svg><h2>Начните переписку</h2><p>Пригласите человека с другого устройства или примите его приглашение.</p><button id="join">Связать устройства</button></div>
+<div id="hint"><img src="./ducky.svg" alt=""><h2>Начните переписку</h2><p>Пригласите человека с другого устройства или примите его приглашение.</p><button id="join">Связать устройства</button></div>
 </section>
 <section id="chat" hidden>
 <div class="contact"><button id="back" aria-label="Назад">‹</button><div class="person"><h1 id="name"></h1><small id="status"></small></div>
@@ -48,13 +54,13 @@
 <div id="empty">Здесь пока нет сообщений</div><button id="reveal" hidden>Открыть по фразе</button><div id="messages"></div></div>
 
 <div id="context" hidden><span></span><button id="cancel" aria-label="Отменить">×</button></div>
-<form id="composer"><button type="button" id="search" aria-label="Поиск"><svg><use href="#find"/></svg></button><textarea aria-label="Текст сообщения" rows="1" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Сообщение" maxlength="4096" disabled></textarea><button type="submit" disabled aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button></form>
+<form id="composer"><button type="button" id="search" aria-label="Поиск"><svg><use href="#find"/></svg></button><button id="record" type="button" aria-label="Записать кружок"><svg><use href="#round"/></svg></button><textarea aria-label="Текст сообщения" rows="1" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Сообщение" maxlength="4096" disabled></textarea><button type="submit" disabled aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button></form>
 </section>
 
 <div id="note" role="status"></div>
-<footer hidden><button id="chats">Чаты</button><button id="contacts">Контакты</button><button id="transfer">Обмен</button></footer>
+<footer hidden><button id="contacts"><svg><use href="#people"/></svg>Контакты</button><button id="calls"><svg><use href="#phone"/></svg>Звонки</button><button id="chats"><svg><use href="#bubble"/></svg>Чаты</button><button id="profile"><svg><use href="#profileIcon"/></svg>Профиль</button></footer>
 </main>
-<dialog id="account"><h2>Мой профиль</h2><p id="who"></p><p>Вход по имени или почте доступен только здесь. Почта не подтверждается и не отправляется. Восстановления нет.</p><p>Мой ключ Ed25519</p><small id="pubkey"></small><button data-close>Готово</button></dialog>
+<dialog id="account"><h2>Мой профиль</h2><p id="who"></p><button id="dark">Сменить тему</button><p>Вход по имени или почте доступен только здесь. Почта не подтверждается и не отправляется. Восстановления нет.</p><p>Мой ключ Ed25519</p><small id="pubkey"></small><button data-close>Готово</button></dialog>
 <dialog id="exchange">
 <h2>Обмен с контактом</h2>
 <p id="guide"></p>
@@ -75,7 +81,7 @@
 <h2>Настройки</h2>
 <label>Новые сообщения<select id="ttl"><option value="0">Хранить</option><option value="60">1 минута</option><option value="3600">1 час</option><option value="86400">Сутки</option><option value="604800">Неделя</option></select></label>
 <p>Таймер удаляет текст из чата. Собеседник может сохранить копию.</p>
-<button id="pin"></button><button id="unprotect">Снять кодовую фразу</button><p>Сверьте ключ с собеседником лично</p><p id="identity"></p><button data-close>Готово</button></dialog><dialog id="secret"><h2>Секретный чат</h2><p>Фраза защищает историю и черновик только на этом устройстве. Чат закроется после минуты бездействия или выхода из чата. У собеседника своя копия. Пока чат закрыт, приём приостановлен. Восстановления нет.</p>
+<button id="pin"></button><button id="unprotect">Снять кодовую фразу</button><p>Сверьте ключ с собеседником лично</p><p id="identity"></p><button data-close>Готово</button></dialog><dialog id="secret"><h2>Секретный чат</h2><p>Чат исчезнет из списка. Чтобы открыть, введите фразу в поиск и нажмите ↵. Ввод виден на экране. Защищается только местная история. Чат закроется после минуты бездействия или выхода из чата. У собеседника своя копия. Пока чат закрыт, приём приостановлен. Восстановления нет.</p>
 <form id="phrase"><input id="word" type="password" placeholder="Не менее 12 символов" required autocomplete="new-password" minlength="12"><input id="again" type="password" placeholder="Повторите фразу" autocomplete="new-password"><p id="warning" role="alert"></p><button class="primary" type="submit">Закрыть чат</button></form><button data-close>Отмена</button></dialog>
 <dialog id="actions"><h2>Сообщение</h2><div id="emojis"></div><button id="reply">Ответить</button><button id="edit">Изменить</button><button id="remove">Запросить удаление</button><p>Удаление не гарантирует, что у получателя нет копии.</p><button data-close>Назад</button></dialog>
 <dialog id="calling"><div id="screen"><video id="remote" autoplay playsinline></video><video id="local" autoplay playsinline muted></video></div>
@@ -84,4 +90,8 @@
 <button id="play" hidden>Включить звук</button>
 <div id="controls" hidden><button id="mic">Выкл. микрофон</button><button id="cam">Выкл. камеру</button><button id="flip">Сменить камеру</button></div>
 <button id="hang">Завершить</button></dialog>
-</body></html>
+
+<dialog id="recorder"><h2>Видеосообщение</h2>
+<video id="preview" playsinline muted autoplay></video><p id="elapsed" role="status">До 15 секунд. Нужен доступ к камере и микрофону.</p>
+<button id="capture" class="primary">Начать запись</button><button id="stop" hidden>Остановить</button>
+<button id="sendclip" class="primary" hidden>Отправить</button><button id="discard">Отмена</button></dialog></body></html>

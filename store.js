@@ -1,4 +1,4 @@
-import init,{browser_step} from './veil_client.js'
+import init,{browser_step} from './veil_client.js?v=round1'
 
 let db, account, generation=0, queue=Promise.resolve()
 export const state=()=>account?.result.view
@@ -7,7 +7,7 @@ export function lock(){generation++;account=null}
 
 export async function start(){
   if(location.protocol!=='https:'||!crypto.subtle)throw Error('HTTPS')
-  await init()
+  await init({module_or_path:'./veil_client_bg.wasm?v=round1'})
   const r=indexedDB.open('ducky',1)
   r.onupgradeneeded=()=>r.result.createObjectStore('vault')
   db=await new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=no})

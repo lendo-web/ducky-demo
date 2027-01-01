@@ -171,3 +171,89 @@ dialog{padding:18px}
 #list{flex-shrink:0}
 #gate small{display:block;margin:12px auto}
 #result:not(:empty){padding:10px;background:var(--tint);border-radius:12px}
+/* Ducky · compact split hierarchy */
+:root,body.light{--bg:#f2f2f6;--paper:#f2f2f6;--surface:#fff;--accent:#d93c16;--line:#e7e7eb;--out:#e74723;--tint:#ffede7;--text:#18191e;--sub:#696b76;--brand:#fd562e}
+body.dark{--bg:#050506;--surface:#151517;--paper:#242428;--accent:#ff8059;--tint:#422720;--line:#303034;--out:#bf3e1f;--text:#f8f7fa;--sub:#a2a2aa;--brand:#ff6037}
+body{font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:-.18px;-webkit-tap-highlight-color:transparent}
+main{background:var(--surface);padding:env(safe-area-inset-top) 0 0;max-width:660px}
+section{border:none;border-radius:0;box-shadow:none}
+#gate{width:min(356px,86vw);padding:22px 1px;text-align:left}
+#gate img{display:block;margin:0 auto;width:104px;height:104px}
+#gate h1{font-size:38px;font-weight:760;letter-spacing:-1.8px;text-align:center;margin:9px 0 2px}
+#gate p{font-size:16px;text-align:center;line-height:1.35;margin:6px auto 26px;max-width:288px}
+#gate small{text-align:center;font-size:12px;line-height:1.5;margin-top:20px}
+#gate form{gap:18px}
+.credentials{display:grid;gap:1px;border-radius:15px;overflow:hidden;background:var(--line)}
+#gate input{border:none;padding:15px 16px;line-height:22px;border-radius:0;background:var(--paper)}
+#gate input:focus{outline:none;box-shadow:inset 3px 0 var(--brand)}
+#gate button{margin-top:0;min-height:52px;border-radius:15px;font-size:17px;letter-spacing:-.3px}
+header{padding:8px 14px 0 18px;gap:2px}
+header strong{font-weight:760;letter-spacing:-.85px;font-size:22px;gap:7px}
+header img{width:34px;height:34px}
+header button,#add{width:44px;height:44px;padding:10px;color:var(--accent)}
+#home{padding:0 18px 12px}
+.top{margin:11px 0 10px}
+.top h1{font-size:34px;letter-spacing:-1.15px;font-weight:720}
+#add{margin-right:-5px}
+#add svg{width:25px;height:25px}
+#lookup{background:var(--paper);border-radius:12px;padding:0 8px 0 12px;gap:8px;color:var(--sub)}
+#lookup svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;flex-shrink:0}
+#lookup input{border:none;outline:none;flex:1;padding:9px 0;font-size:17px;line-height:22px;margin:0}
+#lookup button{font-size:21px;padding:0;width:34px;height:36px}
+#lookup:not(:focus-within) button{visibility:hidden}
+#list{padding-top:8px}
+.row{padding:11px 0;cursor:pointer;gap:13px;border:none;position:relative}
+.row:after{content:'';position:absolute;bottom:0;left:68px;right:-18px;height:1px;background:var(--line)}
+.row b{width:55px;height:55px;color:white;background:#648cc8;flex-shrink:0}
+.row .face1{background:#8e73bf}.row .face2{background:#418f88}.row .face3{background:#c76779}.row .face4{background:#42789f}
+.row .saved{background:var(--brand)}
+.saved:before{content:'';display:block;background:white;clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);width:18px;height:24px;border-radius:3px}
+.row span{font-weight:610;font-size:17px;letter-spacing:-.28px}
+.row small{font-size:15px;letter-spacing:-.12px;line-height:22px}
+.row em{font-size:12px;color:var(--sub)}
+.row .badge{font-size:13px;background:var(--brand);color:white;padding:2px 7px;border-radius:18px}
+.row .callbuttons{display:flex;flex:0 0 auto}
+#hint{padding:10px 0 44px}
+#hint img{width:68px;height:68px}
+#hint h2{margin-top:10px}
+#hint p{margin:6px auto 18px;max-width:270px}
+#hint button{font-size:15px;padding:12px 24px;border-radius:22px}
+footer{background:var(--surface);padding:4px 0 max(6px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+footer button{flex:1;display:flex;flex-direction:column;align-items:center;color:var(--sub);font-size:11px;font-weight:500;padding:6px 0 2px;gap:4px}
+footer .active{background:none;color:var(--accent)}
+footer svg{width:25px;height:25px}
+#chat .contact{background:var(--surface);min-height:62px}
+#chat .contact button{color:var(--accent);padding:9px;min-height:42px}
+#chat #back{font-size:32px;line-height:.7;font-weight:400}
+#chat .person{padding-left:5px}
+#chat #status{font-size:12px}
+#connect{border-radius:0;margin:0;padding:9px;font-weight:550}
+#thread{background:#f3f1ee}
+.dark #thread{background:#0c0c0e}
+#messages{gap:6px}
+#messages>div{padding:8px 12px;font-size:16px;line-height:1.32}
+#messages time{margin-top:3px;font-size:11px;opacity:.85}
+#composer{padding:8px 10px max(10px,env(safe-area-inset-bottom)) 5px;gap:3px}
+#composer textarea{order:2;margin-right:3px;padding:11px 13px;font-size:16px}
+#composer button{width:39px;height:43px;padding:7px;flex-shrink:0}
+#composer #search{background:none;color:var(--sub);order:1}
+#composer #record{order:3}
+#composer #record svg{width:26px;height:26px}
+#composer button[type=submit]{width:36px;height:36px;order:4}
+#composer:not(:has(textarea:placeholder-shown)) #record,#composer:has(textarea:placeholder-shown) button[type=submit]{display:none}
+#messages .clip{background:transparent;box-shadow:none;padding:0;color:var(--sub);max-width:90%}
+.disc,#preview{height:min(56vw,232px);width:min(56vw,232px);display:block;border-radius:50%;overflow:hidden;background:#18191d;position:relative;padding:0;object-fit:cover}
+.disc video{height:100%;width:100%;object-fit:cover}
+.disc:not(.playing):after{content:'▶';font-size:17px;position:absolute;inset:0;margin:auto;width:44px;height:44px;line-height:44px;border-radius:50%;background:#10121980;color:white}
+#recorder{text-align:center}
+#preview{margin:18px auto}
+#recorder button,#exchange button,dialog button{min-height:44px}
+#exchange input#withRTC{width:auto}
+#exchange #result:not(:empty){background:var(--tint)}
+dialog::backdrop{background:#15151766;backdrop-filter:blur(5px)}
+#actions #emojis{justify-content:space-between}
+#actions #emojis button{min-width:0;padding:4px;font-size:20px}
+#note{max-height:24vh;overflow:auto}
+@media(min-width:680px){main{box-shadow:0 0 0 1px var(--line)}}
+@media(max-width:350px){#chat .contact button{padding:6px}#chat .contact svg{width:20px}#gate img{width:72px;height:72px}.row small{font-size:13px}}
+@media(prefers-reduced-motion:no-preference){#chat:not([hidden]){animation:arrive .2s ease-out}@keyframes arrive{from{opacity:.65;transform:translateX(9px)}to{opacity:1;transform:none}}}

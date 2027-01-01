@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024">
+<defs><clipPath id="disc"><circle cx="64" cy="64" r="63"/></clipPath></defs>
+<g clip-path="url(#disc)">
+<circle cx="64" cy="64" r="64" fill="#fa572e"/>
+<path fill="#fff" d="M15 128Q25 105 43 96C45 80 22 61 35 39Q39 32 48 28Q39 25 33 28Q35 18 51 20Q45 15 42 15Q56 9 66 24C87 23 95 39 94 55C108 71 88 79 78 84Q74 97 96 123L78 136Z"/>
+<path fill="#e9edf5" d="M36 43C30 67 59 82 51 101L32 123L20 121Q30 106 43 96C46 82 23 60 36 43Z"/>
+<path fill="#183147" d="M54 49Q57 40 65 44Q58 44 54 49M80 42Q86 37 90 45Q85 41 80 42"/>
+<g fill="#182b40"><ellipse cx="62" cy="55" rx="5.1" ry="6.2"/><ellipse cx="87" cy="51" rx="4" ry="5.4"/></g>
+<g fill="white"><circle cx="64" cy="53" r="1.7"/><circle cx="88" cy="49" r="1.4"/></g>
+<ellipse cx="52" cy="66" rx="6" ry="3.2" fill="#ffddd0"/>
+<path fill="#ffbe27" d="M68 68C68 58 83 62 95 57C105 54 111 53 113 57C116 63 102 67 97 70Q103 71 106 74C104 82 69 85 68 68Z"/>
+<path fill="#ad4a20" d="M75 68Q91 70 106 64Q92 78 75 68"/>
+<path fill="#172e49" d="M36 91Q59 104 82 88L88 100Q63 117 33 103Z"/>
+<path fill="#294f83" d="M41 100Q23 98 10 108L24 116L19 127Q42 121 47 103Z"/>
+<path fill="#3967a4" d="M38 94Q50 94 50 102L44 111L34 105Z"/>
+</g></svg>
