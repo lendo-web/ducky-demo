@@ -1,4 +1,4 @@
-import {start,unlock,change,state,epoch,lock,vaultSize} from './store.js?v=wave4'
+import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=mist1'
 // WebRTC handles DTLS-SRTP. Send SDP only through authenticated MLS events.
 // One peer connection per endpoint. Non-trickle ICE keeps SDP atomic.
 class DuckyPeer {
@@ -163,6 +163,8 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&idlePassed())return closeAll()
   document.body.classList.toggle('covered',document.hidden)
   if(document.hidden){
+    clearSpace();$('ghost').close();$('ghostForm').reset()
+    if(state()?.privacy.maximum)return closeAll()
     collapseClip();endCall(true)
     for(const v of document.querySelectorAll('.disc video'))v.pause()
     discardClip();resetPicture()
@@ -172,6 +174,22 @@ document.addEventListener('visibilitychange',()=>{
     $('login').reset()
   }
 })
+let curtain=null
+document.addEventListener('touchstart',e=>{
+  curtain=state()&&e.touches.length===2?Array.from(e.touches,t=>({id:t.identifier,x:t.clientX,y:t.clientY})):null
+},{capture:true,passive:true})
+document.addEventListener('touchmove',e=>{
+  if(!curtain||e.touches.length!==2||!state())return
+  if(curtain.every(start=>{
+    const t=Array.from(e.touches).find(t=>t.identifier===start.id)
+    return t&&t.clientY-start.y>=65&&Math.abs(t.clientX-start.x)<55
+  })){
+    curtain=null;closeAll()
+  }
+},{capture:true,passive:true})
+document.addEventListener('keydown',e=>{
+  if(state()&&e.ctrlKey&&e.shiftKey&&e.code==='KeyL'){e.preventDefault();closeAll()}
+},true)
 click('lock',closeAll)
 submit('login',async()=>{
   if($('enter').disabled||Date.now()<retry)return say('Подождите несколько секунд перед следующей попыткой.')
@@ -186,6 +204,7 @@ submit('login',async()=>{
     document.querySelector('header').hidden=false
     appearance()
     if(state().ack)await command('acked',{receipt:state().ack})
+    if(document.hidden)return closeAll()
     resetIdle();await home()
   }catch{
     if(state())return closeAll()
@@ -195,7 +214,46 @@ submit('login',async()=>{
 })
 const scratchID='00000000-0000-0000-0000-000000000000'
 const localOnly=id=>id===me()||id===scratchID
-const prefs=()=>state().preferences
+const strictPrefs={previews:false,files_only:true,reject_calls:true,shield:true,idle:30}
+const prefs=()=>state().privacy.maximum?{...state().preferences,...strictPrefs}:state().preferences
+click('newGhost',()=>{
+  $('ghostForm').reset();$('ghostError').textContent=''
+  modal('ghost')
+})
+$('ghost').onclose=()=>$('ghostForm').reset()
+submit('ghostForm',async()=>{
+  if($('enroll').disabled)return
+  const first=$('primaryPass').value,second=$('otherPass').value
+  if(second!==$('repeatPass').value||second===first){
+    $('ghostError').textContent='Пароли профилей должны различаться. Повторите второй пароль точно.'
+    return
+  }
+  $('enroll').disabled=true
+  $('ghostError').textContent='Создание профиля…'
+  try{
+    await enroll(first,second)
+    $('ghost').close()
+    $('prefError').textContent='Профиль создан. Заблокируйте Ducky и войдите с новым паролем.'
+  }catch{$('ghostError').textContent='Не удалось создать профиль. Проверьте пароль. Поддерживаются два профиля.'}
+  finally{$('ghostForm').reset();$('enroll').disabled=false}
+})
+$('maximum').onchange=async()=>{
+  const maximum=$('maximum').checked
+  const warning=maximum?'Прямая связь и звонки отключатся. Обмен останется только через файлы и коды. Блокировка через 30 секунд и при сворачивании. Копирование и предпросмотр текста отключатся. Срок новых сообщений, включая Избранное, ограничится сутками. Копии и очередь могут сохраниться. Включить?':'Вернуть прежние настройки соединений, копирования и блокировки? Предпросмотр текста останется выключен. Уже назначенные таймеры сохранятся.'
+  if(!confirm(warning)){options();return}
+  $('account').inert=true
+  try{
+    if(maximum){
+      disconnect();output=outputPeer=null
+      $('incoming').value=$('out').value=''
+    }
+    await command('policy',{privacy:{...state().privacy,maximum,relay:maximum}})
+    if(maximum&&document.hidden)return closeAll()
+    $('prefError').textContent='';appearance()
+  }catch{$('prefError').textContent='Не удалось изменить режим'}
+  finally{if(state()){options();$('account').inert=false}}
+}
+
 function appearance(){
   const p=prefs()
   theme(p.theme)
@@ -206,6 +264,22 @@ function appearance(){
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(state())appearance()})
 const switches=['idle','previews','files_only','shield','reject_calls','theme','accent','compact','large']
 function options(){
+  $('maximum').checked=state().privacy.maximum
+  const p=prefs()
+  $('privacyReport').replaceChildren()
+  for(const [label,value] of [
+    ['Обмен',p.files_only?'Только файлы и коды':'Прямая связь разрешена'],
+    ['Текст в списке',p.previews?'Разрешён':'Скрыт'],
+    ['Копирование',p.shield?'Ограничено':'Кроме секретных чатов'],
+    ['Уход со страницы',state().privacy.maximum?'Блокировка':'Скрытие содержимого'],
+    ['Фото','Пересборка в JPEG'],
+    ['Хранилище','В этом браузере']
+  ]){
+    const line=el('div','')
+    line.append(el('span',label),el('b',value))
+    $('privacyReport').append(line)
+  }
+  for(const k of Object.keys(strictPrefs))$(k).disabled=state().privacy.maximum
   for(const k of switches){
     const input=$(k)
     if(input.type==='checkbox')input.checked=prefs()[k]
@@ -223,7 +297,7 @@ for(const k of switches)$(k).onchange=async e=>{
   const panel=$('account')
   panel.inert=true
   try{
-    await command('settings',{preferences:{...prefs(),[k]:value}})
+    await command('settings',{preferences:{...state().preferences,[k]:value}})
     if(k==='files_only'&&value){
       disconnect()
       output=outputPeer=null
@@ -236,6 +310,7 @@ for(const k of switches)$(k).onchange=async e=>{
 const pages=[...document.querySelectorAll('#account [data-page]')]
 let page=''
 function showPage(next=''){
+  $('prefError').textContent=''
   page=next
   $('prefTitle').textContent=pages.find(b=>b.dataset.page===page)?.textContent.trim()||'Настройки'
   if(page==='personal')$('prefTitle').textContent='Мой профиль'
@@ -338,7 +413,7 @@ $('filephoto').onchange=async()=>{
     if(!task.blob||task.blob.size>635000)throw Error()
     if(picture!==task||active!==id||document.hidden)return
     $('sample').src=task.url=URL.createObjectURL(task.blob)
-    $('pictureNote').textContent='JPEG · '+canvas.width+' × '+canvas.height+' · '+(current().lifetime?'Исчезнет через '+current().lifetime+' с':'Без таймера')+'. Получатель может сохранить копию.'
+    $('pictureNote').textContent='JPEG · '+canvas.width+' × '+canvas.height+' · '+(effectiveTTL(current())?'Исчезнет через '+$('ttl').querySelector('[value="'+effectiveTTL(current())+'"]').textContent.toLowerCase():'Без таймера')+'. Получатель может сохранить копию.'
     $('sendphoto').disabled=false;modal('photo')
   }catch{if(task===picture){resetPicture();say('Выберите фото JPEG, PNG или WebP меньшего размера.')}}
   finally{img?.close()}
@@ -425,8 +500,9 @@ function render(){
   hide('protect',c.id===scratchID)
   $('messages').classList.toggle('shield',c.protected||prefs().shield)
   $('protect').disabled=false
-  if(c.lifetime){
-    const ttl=({10:'10 с',60:'1 мин',3600:'1 ч',86400:'1 д',604800:'7 д'})[c.lifetime]
+  const lifetime=effectiveTTL(c)
+  if(lifetime){
+    const ttl=({10:'10 с',60:'1 мин',3600:'1 ч',86400:'1 д',604800:'7 д'})[lifetime]
     if(notes)$('status').textContent='Локально · '+ttl
     else if(!count||online(c.id))$('connect').textContent+=' · '+ttl
   }
@@ -510,21 +586,44 @@ click('chats',()=>{calls=contacts=false;hide('account',true);$('filter').value='
 click('calls',()=>{calls=true;contacts=false;hide('account',true);$('filter').value='';render()})
 click('contacts',()=>{calls=false;contacts=true;hide('account',true);$('filter').value='';render()})
 $('filter').oninput=()=>{say('');list()}
+let pickerTimer,pickerDeadline=0
+function clearSpace(){
+  clearTimeout(pickerTimer);pickerDeadline=0
+  $('members').replaceChildren();$('spacePicker').close()
+}
+$('spacePicker').onclose=()=>{if(!$('spacePicker').open)clearSpace()}
+async function enterMember(ticket){
+  if(document.hidden||active||Date.now()>=pickerDeadline)return clearSpace()
+  clearSpace()
+  try{
+    await command('open',{session:ticket})
+    if(document.hidden||active){await command('relock');return}
+    await openChat(ticket.id)
+    if(document.hidden)return home()
+    secretTimer=setTimeout(()=>home().catch(closeAll),60000)
+  }catch{closeAll()}
+}
 submit('lookup',async()=>{
   const pass=$('filter').value
   if(searching||pass.trim().length<12||active)return
+  $('filter').value='';$('filter').blur()
   if(Date.now()<retry){say('Подождите несколько секунд и повторите поиск.');return}
   searching=true
-  $('filter').value='';$('filter').blur()
   try{
-    await command('findsecret',{pass})
-    const c=state().chats.find(c=>c.protected&&!c.locked)
-    if(!c||document.hidden||active){await command('relock');return}
-    await openChat(c.id)
-    secretTimer=setTimeout(()=>home().catch(closeAll),60000)
+    const tickets=await command('openspace',{pass})
+    if(document.hidden||active||!$('account').hidden)return
     failures=0
+    pickerDeadline=Date.now()+30000
+    if(tickets.length===1)return await enterMember(tickets[0])
+    for(const ticket of tickets){
+      const btn=el('button',title(find(ticket.id)))
+      btn.onclick=()=>enterMember(ticket)
+      $('members').append(btn)
+    }
+    modal('spacePicker')
+    pickerTimer=setTimeout(clearSpace,30000)
   }catch{
-    if(state()?.chats.some(c=>c.protected&&!c.locked))await command('relock')
+    clearSpace()
     retry=Date.now()+Math.min(15000,450*2**failures++)
     say('Ничего не найдено')
   }finally{searching=false;render()}
@@ -586,11 +685,13 @@ for(const k of ['reply','edit'])click(k,async()=>{
   $('actions').close();field.focus()
 })
 click('cancel',()=>{cancel();render()})
+const effectiveTTL=c=>state().privacy.maximum?Math.min(c.lifetime||86400,86400):c.lifetime
 click('info',()=>{
   const c=current()
   $('detailName').textContent=title(c)
   avatar($('contactMark'),c)
-  $('ttl').value=c.lifetime
+  for(const item of $('ttl').options)item.disabled=state().privacy.maximum&&(!+item.value||+item.value>86400)
+  $('ttl').value=effectiveTTL(c)
   $('pin').textContent=c.pinned?'Открепить':'Закрепить'
   $('securityInfo').textContent=localOnly(c.id)?'Локальное зашифрованное хранилище. Сообщения остаются здесь.':'Сквозное шифрование MLS · Сверьте этот ключ Ed25519 с ключом в настройках собеседника лично.'
   $('identity').textContent=c.key
@@ -604,7 +705,7 @@ click('clearChat',async()=>{
   cancel();field.value='';$('settings').close();render()
 })
 click('pin',async()=>{await command('pin',{id:active});$('settings').close()})
-$('ttl').onchange=()=>command('lifetime',{id:active,seconds:Number($('ttl').value)}).then(render).catch(()=>{$('ttl').value=current().lifetime;error()})
+$('ttl').onchange=()=>command('lifetime',{id:active,seconds:Number($('ttl').value)}).then(render).catch(()=>{$('ttl').value=effectiveTTL(current());error()})
 click('unprotect',async()=>{
   if(confirm('Убрать дополнительное шифрование истории?')){
     await command('unprotect',{id:active});clearTimeout(secretTimer);$('settings').close();render()
@@ -615,7 +716,7 @@ click('protect',async()=>{
   const c=current()
   if(c.protected&&!c.locked){endCall(true);return home()}
   $('phrase').reset();$('warning').textContent=''
-  hide('again',c.locked);$('again').required=!c.locked
+  hide('spaceLabel',c.locked);hide('again',c.locked);$('again').required=!c.locked
   $('phrase').querySelector('button').textContent=c.locked?'Открыть':'Закрыть чат'
   modal('secret')
 })
@@ -627,7 +728,7 @@ submit('phrase',async()=>{
   if(!opening&&pass!==$('again').value)return $('warning').textContent='Фразы не совпадают'
   try{
     await saveDraft()
-    await command(opening?'unlock':'protect',{id,pass})
+    await command(opening?'unlock':$('joinSpace').checked?'joinspace':'protect',{id,pass})
     $('secret').close()
     if(!opening){endCall(true);cancel();field.value=$('query').value='';hide('findbar',true);await home();return}
     else{

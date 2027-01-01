@@ -5,8 +5,8 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; media-src blob:; img-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
 <link rel="icon" href="./ducky.svg"><link rel="apple-touch-icon" href="./apple.png"><title>Ducky · Личный чат</title>
-<link rel="stylesheet" href="./style.css?v=wave5">
-<script type="module" src="./app.js?v=wave4"></script>
+<link rel="stylesheet" href="./style.css?v=mist1">
+<script type="module" src="./app.js?v=mist1"></script>
 </head><body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
 <symbol id="phone" viewBox="0 0 24 24"><path d="M7 3H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-4l-5-2-2 2a15 15 0 0 1-6-6l2-2-2-5z"/></symbol>
@@ -92,15 +92,25 @@
 <div class="bundle identity"><h3>Ваш ключ Ed25519</h3><small id="pubkey"></small></div><p>Сравните этот ключ с тем, что собеседник видит в настройках вашего чата.</p>
 </div>
 <div id="privacy" class="subpage" hidden>
+<div class="bundle"><label>Максимальная приватность<input type="checkbox" id="maximum"></label></div>
+<p id="modeText">Блокировка через 30 секунд и при уходе со страницы. Без звонков и прямых подключений. Новые сообщения исчезают максимум через сутки.</p>
+<div class="bundle"><button id="newGhost"><i class="purple"><svg><use href="#shieldIcon"/></svg></i>Ducky Ghost</button></div>
+<p>Отдельный профиль с другим паролем. Его наличие можно обнаружить на устройстве.</p>
+<h3>Быстрая блокировка</h3>
+<p>Проведите двумя пальцами вниз, чтобы закрыть Ducky и завершить звонок. На компьютере нажмите Ctrl + Shift + L. Несохранённая запись будет потеряна.</p>
+
 <div class="bundle"><label>Автоблокировка<select id="idle"><option value="30">30 секунд</option><option value="60">1 минута</option><option value="180">3 минуты</option><option value="300">5 минут</option></select></label></div>
 <p id="idleHelp"></p>
 <div class="bundle"><label>Запретить копирование<input type="checkbox" id="shield"></label></div>
 <p>Отключает выделение и копирование сообщений. В секретных чатах это ограничение действует всегда. Safari позволяет делать снимки экрана.</p>
 <h3>Секретные чаты</h3>
 <div class="bundle identity">Откройте профиль собеседника в чате и нажмите «Скрыть чат». Чтобы вернуться, введите кодовую фразу в поиск чатов и нажмите ↵.</div>
-<p>Ввод фразы виден на экране. История снова скроется через минуту или при выходе.</p>
+<p>Чтобы объединить чаты, при скрытии следующего включите «Добавить в секретное пространство» и повторите фразу первого чата. Ввод в поиске виден на экране. История снова скроется через минуту или при выходе.</p>
 </div>
 <div id="network" class="subpage" hidden>
+<h3>Отчёт о приватности</h3>
+<div id="privacyReport" class="bundle"></div>
+<p>GitHub видит IP и время загрузки сайта. При прямой связи собеседник может узнать ваш IP. Внешние файлы и копии получателей остаются вне контроля Ducky.</p>
 <div class="bundle"><label>Только обмен файлами<input type="checkbox" id="files_only"></label></div>
 <p>Отключает прямые соединения и звонки. Передавайте зашифрованные пакеты файлом или кодом. Сайт и сервис передачи видят ваши подключения.</p>
 <div class="bundle identity"><h3>Зашифрованный профиль</h3><span id="usage"></span></div>
@@ -157,7 +167,7 @@
 <button id="pin"></button><button id="unprotect">Снять кодовую фразу</button><button id="clearChat">Очистить историю на устройстве</button></div>
 <p>Таймер действует на ваши новые сообщения, фото и кружки с момента отправки. У собеседника могут остаться копии.</p>
 <p id="securityInfo"></p><p id="identity"></p></dialog><dialog id="secret"><h2>Секретный чат</h2><p>Чат исчезнет из списка. Чтобы открыть, введите фразу в поиск и нажмите ↵. Ввод виден на экране. Защищается только местная история. Чат закроется после минуты бездействия или выхода из чата. У собеседника своя копия. Пока чат закрыт, приём приостановлен. Восстановления нет.</p>
-<form id="phrase"><input id="word" type="password" placeholder="Не менее 12 символов" required autocomplete="new-password" minlength="12"><input id="again" type="password" placeholder="Повторите фразу" autocomplete="new-password"><p id="warning" role="alert"></p><button class="primary" type="submit">Закрыть чат</button></form><button data-close>Отмена</button></dialog>
+<form id="phrase"><input id="word" type="password" placeholder="Не менее 12 символов" required autocomplete="new-password" minlength="12"><input id="again" type="password" placeholder="Повторите фразу" autocomplete="new-password"><label id="spaceLabel"><input type="checkbox" id="joinSpace">Добавить в секретное пространство</label><p id="warning" role="alert"></p><button class="primary" type="submit">Закрыть чат</button></form><button data-close>Отмена</button></dialog>
 <dialog id="actions"><h2>Сообщение</h2><div id="emojis"></div><button id="reply">Ответить</button><button id="edit">Изменить</button><button id="remove">Запросить удаление</button><p>Удаление не гарантирует, что у получателя нет копии.</p><button data-close>Назад</button></dialog>
 <dialog id="calling"><div id="screen"><video id="remote" autoplay playsinline></video><video id="local" autoplay playsinline muted></video></div>
 <h2 id="calltitle"></h2><p id="calltext"></p><div id="verification" hidden>
@@ -167,6 +177,17 @@
 <button id="play" hidden>Включить звук</button>
 <div id="controls" hidden><button id="mic">Выкл. микрофон</button><button id="cam">Выкл. камеру</button><button id="flip">Сменить камеру</button></div>
 <button id="hang">Завершить</button></dialog>
+<dialog id="ghost" aria-labelledby="ghostTitle">
+<button class="dismiss" data-close>Закрыть</button><h2 id="ghostTitle">Ducky Ghost</h2>
+<p>То же имя или почта, другой пароль. У второго профиля свои ключи, чаты и контакты. Переключайтесь через блокировку.</p>
+<p>Наличие второго профиля можно обнаружить в браузере. Это не гарантирует безопасность при принуждении. Сброса пароля нет.</p>
+<form id="ghostForm" autocomplete="off">
+<input id="primaryPass" type="password" required minlength="14" maxlength="240" placeholder="Текущий пароль" autocomplete="off">
+<input id="otherPass" type="password" required minlength="14" maxlength="240" placeholder="Другой пароль от 14 символов" autocomplete="new-password">
+<input id="repeatPass" type="password" required minlength="14" maxlength="240" placeholder="Повторите новый пароль" autocomplete="new-password">
+<p id="ghostError" role="alert"></p><button class="primary" id="enroll">Создать второй профиль</button>
+</form></dialog>
+<dialog id="spacePicker" aria-labelledby="spaceTitle"><h2 id="spaceTitle">Секретное пространство</h2><p>Выберите чат. Остальные останутся закрыты. Выбор скроется через 30 секунд.</p><div id="members" class="bundle"></div><button data-close>Закрыть</button></dialog>
 
 <dialog id="recorder" aria-label="Запись кружка">
 <div id="lens"><svg class="ring" viewBox="0 0 100 100"><circle pathLength="100" cx="50" cy="50" r="49"/></svg><video id="preview" hidden playsinline muted></video><button id="watch" hidden aria-label="Воспроизвести">▶</button></div>

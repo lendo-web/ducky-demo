@@ -1,4 +1,4 @@
-import init,{browser_step} from './veil_client.js?v=lake3'
+import init,{browser_step} from './veil_client.js?v=mist1'
 
 let db, account, generation=0, queue=Promise.resolve()
 export const state=()=>account?.result.view
@@ -8,15 +8,15 @@ export function lock(){generation++;account=null}
 
 export async function start(){
   if(location.protocol!=='https:'||!crypto.subtle)throw Error('HTTPS')
-  await init({module_or_path:'./veil_client_bg.wasm?v=lake3'})
+  await init({module_or_path:'./veil_client_bg.wasm?v=mist1'})
   const r=indexedDB.open('ducky',1)
   r.onupgradeneeded=()=>r.result.createObjectStore('vault')
   db=await new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=no})
-  return Boolean(await read())
+  return Boolean(await read('device')||await read('alternate'))
 }
-function read(){
+function read(slot){
   return new Promise((ok,no)=>{
-    const q=db.transaction('vault').objectStore('vault').get('device')
+    const q=db.transaction('vault').objectStore('vault').get(slot)
     q.onsuccess=()=>ok(q.result);q.onerror=no
   })
 }
@@ -24,41 +24,77 @@ function write(a,result){
   return new Promise((ok,no)=>{
     const tx=db.transaction('vault','readwrite',{durability:'strict'})
     const store=tx.objectStore('vault')
-    const q=store.get('device')
+    const q=store.get(a.slot)
     tx.oncomplete=ok
     tx.onabort=()=>no(Error('storage'))
     q.onsuccess=()=>{
       if(a!==account||(q.result?.version??0)!==a.version){tx.abort();return}
-      store.put({version:a.version+1,salt:a.salt,vault:result.vault},'device')
+      store.put({version:a.version+1,salt:a.salt,vault:result.vault},a.slot)
+    }
+  })
+}
+async function derive(pass,salt){
+  if(pass.trim().length<14)throw Error('credential')
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits'])
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},material,256)
+  const key=btoa(String.fromCharCode(...new Uint8Array(bits)))
+  new Uint8Array(bits).fill(0)
+  return key
+}
+async function fresh(slot,pass,name,email){
+  const salt=crypto.getRandomValues(new Uint8Array(16))
+  const key=await derive(pass,salt)
+  let result={}
+  const step=command=>{result=JSON.parse(browser_step(JSON.stringify({key,command,vault:result.vault})))}
+  step({op:'create',server:location.origin})
+  step({op:'registered',mailbox:crypto.randomUUID()})
+  step({op:'profile',name,email})
+  step({op:'settings',preferences:{...result.view.preferences,accent:'blue'}})
+  return {slot,key,salt,version:0,result}
+}
+export async function enroll(currentPass,secondPass){
+  const a=account
+  if(!a||a.slot!=='device'||currentPass===secondPass)throw Error('credential')
+  if(await derive(currentPass,a.salt)!==a.key||await derive(secondPass,a.salt)===a.key)throw Error('credential')
+  const {name,email}=a.result.view.profile
+  const next=await fresh('alternate',secondPass,name,email)
+  if(a!==account||document.hidden)throw Error('stale')
+  await new Promise((ok,no)=>{
+    const tx=db.transaction('vault','readwrite',{durability:'strict'})
+    const store=tx.objectStore('vault')
+    tx.oncomplete=ok
+    tx.onabort=()=>no(Error('unavailable'))
+    const check=store.get(a.slot)
+    check.onsuccess=()=>{
+      if(a!==account||check.result?.version!==a.version||document.hidden){tx.abort();return}
+      // add is deliberately atomic and never replaces an existing profile.
+      store.add({version:1,salt:next.salt,vault:next.result.vault},next.slot)
     }
   })
 }
 export async function unlock(pass,creating,name,email){
   const g=generation
-  const row=await read()
-  if(creating===Boolean(row)||pass.trim().length<14)throw Error('credential')
-  const salt=row?.salt??crypto.getRandomValues(new Uint8Array(16))
-  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits'])
-  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},material,256)
-  if(g!==generation||account)throw Error('stale')
-  const key=btoa(String.fromCharCode(...new Uint8Array(bits)))
-  new Uint8Array(bits).fill(0)
-  const a=account={key,salt,version:row?.version??0,result:{vault:row?.vault}}
-  try{
-    if(creating){
-      for(const command of [{op:'create',server:location.origin},{op:'registered',mailbox:crypto.randomUUID()}]){
-        a.result=JSON.parse(browser_step(JSON.stringify({key,command,vault:a.result.vault})))
-      }
-      await change({op:'profile',name,email})
-      await change({op:'settings',preferences:{...a.result.view.preferences,accent:'blue'}})
-    }else{
-      const result=JSON.parse(browser_step(JSON.stringify({key,command:{op:'open'},vault:row.vault})))
+  const rows=await Promise.all([read('device'),read('alternate')])
+  if(creating===rows.some(Boolean)||!name||account)throw Error('credential')
+  let a
+  if(creating){
+    a=await fresh('device',pass,name,email)
+  }else{
+    for(const [i,row] of rows.entries()){
+      if(!row)continue
+      const key=await derive(pass,row.salt)
+      let result
+      try{result=JSON.parse(browser_step(JSON.stringify({key,command:{op:'open'},vault:row.vault})))}
+      catch{continue}
       const p=result.view.profile
-      if(!name||![p.name,p.email].some(v=>v.toLowerCase()===name.toLowerCase()))throw Error('credential')
-      a.result=result
-      await change({op:'open'})
+      if(![p.name,p.email].some(v=>v.toLowerCase()===name.toLowerCase()))continue
+      if(a||result.view.server!==location.origin)throw Error('credential')
+      a={slot:i?'alternate':'device',key,salt:row.salt,version:row.version,result}
     }
   }
+  if(!a||g!==generation||account||document.hidden)throw Error('credential')
+  account=a
+  try{await change({op:'open'})}
   catch(e){if(a===account)lock();throw e}
 }
 export function change(command){
@@ -79,7 +115,8 @@ export function change(command){
     }
     if(a!==account)throw Error('stale')
     a.version++
-    const signal=result.signal
+    const signal=command.op==='openspace'?result.space:result.signal
+    delete result.space
     delete result.signal
     a.result=result
     return signal

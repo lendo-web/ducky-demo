@@ -481,3 +481,15 @@ body.dark.oled #thread{background:#000}
 .disc.sealed:not(.expanded):after{content:'Открыть со звуком';width:85%;height:34px;line-height:34px;font-size:14px;top:64px;background:transparent;backdrop-filter:none}
 .disc.sealed:not(.expanded):before{top:calc(50% - 15px)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+#ghost,#spacePicker{width:min(92vw,400px);padding:18px;border-radius:22px}
+#ghost h2,#spacePicker h2{font-size:20px;letter-spacing:-.5px;margin:6px 0 14px}
+#ghost p,#spacePicker p{font-size:14px;line-height:1.4;color:var(--sub)}
+#ghost input{font-size:16px;border-radius:12px;width:100%;margin:3px 0;padding:12px;background:var(--paper);color:var(--text)}
+#ghost .dismiss{width:auto;float:right;color:var(--accent);background:none;font-size:15px;padding:0;margin:0}
+#ghost #ghostError{color:var(--accent)}
+#members button{color:var(--accent);background:var(--paper);overflow-wrap:anywhere}
+#spaceLabel{display:flex;align-items:center;font-size:15px;text-align:left;gap:10px}
+#spaceLabel input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
+#account :disabled{opacity:.55}
+#privacyReport>div{display:flex;justify-content:space-between;align-items:center;position:relative;gap:10px;padding:12px 15px;font-size:15px}
+#privacyReport b{font-weight:400;color:var(--sub);text-align:right;max-width:56%}
