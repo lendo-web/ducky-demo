@@ -463,7 +463,7 @@ body.dark.oled #thread{background:#000}
 #recorder #sendclip{position:absolute;right:-8px;width:78px;height:78px;bottom:-13px;background:#229bed;border-radius:50%;box-shadow:0 0 0 7px #60affb44,0 0 0 15px #60affb22,inset 0 1px 2px #fff4}
 #recorder #sendclip svg{width:38px;height:38px;stroke-width:2.7}
 @media(max-width:360px){#recorder .dock{padding-left:8px}#elapsed:before{margin-right:5px}#recorder #sendclip{height:68px;width:68px}#recorder .tools{gap:4px}}
-@media(max-height:510px){#lens{width:40dvh}#recorder .tools{margin-bottom:28px}#recHint{bottom:142px}#recorder{padding-bottom:20px}}
+@media(max-height:510px){#lens{width:min(38dvh,calc(100dvh - 195px))}#recHint{bottom:156px;margin:0}#recorder{padding-bottom:max(30px,env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:no-preference){
  #messages .clip:has(.disc){transition:width .26s cubic-bezier(.23,.8,.27,1)}
  #chat:not([hidden]),#player:not([hidden]),#recorder[open] #lens,dialog[open]:not(#recorder){animation:duckIn .21s cubic-bezier(.2,.85,.25,1)}
