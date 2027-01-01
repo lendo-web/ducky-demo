@@ -1,4 +1,4 @@
-import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=mist1'
+import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=brook1'
 // WebRTC handles DTLS-SRTP. Send SDP only through authenticated MLS events.
 // One peer connection per endpoint. Non-trickle ICE keeps SDP atomic.
 class DuckyPeer {
@@ -110,7 +110,7 @@ const say=t=>$('note').textContent=t
 const find=id=>state()?.chats.find(c=>c.id===id)
 const current=()=>find(active)
 const title=c=>c.id===state().mailbox?'Избранное':c.name
-const pending=id=>state().outbox.filter(p=>p.recipient===id)
+const pending=id=>deadlinePassed(find(id))?[]:state().outbox.filter(p=>p.recipient===id)
 const me=()=>state().mailbox
 const command=(op,fields={})=>change({op,...fields})
 const modal=id=>{if(!$(id).open)$(id).showModal()}
@@ -136,7 +136,7 @@ function gate(){
 }
 function closeAll(){
   clearTimeout(timer);clearTimeout(secretTimer);clearTimeout(draftTimer)
-  clearPlayers();discardClip();endCall(false);disconnect();lock()
+  dropVoice();clearPlayers();discardClip();endCall(false);disconnect();lock()
   // Replace the document so old DOM listeners and WebAssembly state are released.
   document.body.replaceChildren()
   location.reload()
@@ -151,7 +151,7 @@ function resetIdle(){
   if(state())timer=setTimeout(()=>{if(call?.peer?.pc?.connectionState==='connected')resetIdle();else closeAll()},(prefs().idle||180)*1000)
 }
 window.addEventListener('storagefailure',closeAll)
-window.addEventListener('pagehide',()=>{if(state()){clearPlayers();discardClip();disconnect();lock();document.body.replaceChildren()}})
+window.addEventListener('pagehide',()=>{if(state()){dropVoice();clearPlayers();discardClip();disconnect();lock();document.body.replaceChildren()}})
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 for(const e of ['pointerdown','keydown','input','wheel','touchmove'])document.addEventListener(e,event=>{
   if(idlePassed()){
@@ -163,7 +163,7 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&idlePassed())return closeAll()
   document.body.classList.toggle('covered',document.hidden)
   if(document.hidden){
-    clearSpace();$('ghost').close();$('ghostForm').reset()
+    quietAudio();dropVoice();clearSpace();$('ghost').close();$('ghostForm').reset()
     if(state()?.privacy.maximum)return closeAll()
     collapseClip();endCall(true)
     for(const v of document.querySelectorAll('.disc video'))v.pause()
@@ -216,7 +216,13 @@ const scratchID='00000000-0000-0000-0000-000000000000'
 const localOnly=id=>id===me()||id===scratchID
 const strictPrefs={previews:false,files_only:true,reject_calls:true,shield:true,idle:30}
 const prefs=()=>state().privacy.maximum?{...state().preferences,...strictPrefs}:state().preferences
-click('newGhost',()=>{
+for(const kind of ['Ghost','Persona'])click('new'+kind,()=>{
+  const persona=kind==='Persona'
+  $('personaName').hidden=!persona
+  $('personaName').required=persona
+  $('ghostTitle').textContent='Ducky '+kind
+  $('ghostIntro').textContent=persona?'До трёх дополнительных личностей из основного профиля. Для каждой задайте отдельный пароль. Заблокируйте Ducky, войдите с новым именем и пригласите контакты заново. Имя локальное. IP и устройство могут связать личности.':'То же имя или почта, другой пароль. Второй профиль получает собственные ключи и чаты. Вход через блокировку.'
+  $('enroll').textContent=persona?'Создать личность':'Создать второй профиль'
   $('ghostForm').reset();$('ghostError').textContent=''
   modal('ghost')
 })
@@ -231,10 +237,10 @@ submit('ghostForm',async()=>{
   $('enroll').disabled=true
   $('ghostError').textContent='Создание профиля…'
   try{
-    await enroll(first,second)
+    await enroll(first,second,$('personaName').hidden?null:$('personaName').value.trim())
     $('ghost').close()
     $('prefError').textContent='Профиль создан. Заблокируйте Ducky и войдите с новым паролем.'
-  }catch{$('ghostError').textContent='Не удалось создать профиль. Проверьте пароль. Поддерживаются два профиля.'}
+  }catch{$('ghostError').textContent='Не удалось создать профиль. Проверьте имя, пароли и лимит профилей. Создание доступно из основного профиля.'}
   finally{$('ghostForm').reset();$('enroll').disabled=false}
 })
 $('maximum').onchange=async()=>{
@@ -361,7 +367,7 @@ click('erase',async()=>{
   options();list()
 })
 for(const event of ['copy','cut','dragstart','contextmenu'])$('messages').addEventListener(event,e=>{
-  if(current()?.protected||prefs().shield)e.preventDefault()
+  if(current()?.protected||current()?.dial||prefs().shield)e.preventDefault()
 })
 
 // Encode prefixes of the negotiated fingerprints for display only.
@@ -436,6 +442,249 @@ async function encodeBlob(blob){
   return btoa(raw)
 }
 
+let archived=false,voiceTask=null
+const deadlinePassed=c=>!!c?.until&&c.until<=Date.now()/1000
+function limit(c){
+  return c.dial===2?3600:c.dial||state().privacy.maximum?86400:0
+}
+function refreshDial(){
+  const c=current()
+  $('dial').value=c.dial
+  $('dial').querySelector('[value="2"]').disabled=!c.protected
+  $('dialNote').textContent=[
+    'Приватная — без текста в списке, с ограничением копирования и открытием медиа по касанию. Срок до суток. Для секретной сначала скройте чат по фразе.',
+    'Медиа по касанию, текст в списке скрыт, копирование ограничено. Новые сообщения живут до суток. Для секретной нужен скрытый чат.',
+    'Вход по фразе. Медиа по касанию, без звонков. Новые сообщения живут до часа. Чтобы снять фразу, смените уровень.'
+  ][c.dial]
+  hide('timerLabel',localOnly(c.id))
+  $('contactTimer').value=c.until?'active':'0'
+  $('endNote').textContent=c.until?'Контакт и локальная очередь удалятся '+new Date(c.until*1000).toLocaleString('ru')+'.':''
+  $('unprotect').disabled=c.dial===2
+  for(const item of $('ttl').options)item.disabled=!!limit(c)&&(!+item.value||+item.value>limit(c))
+  $('ttl').value=effectiveTTL(c)
+}
+for(const key of ['contactTimer','dial'])$(key).onchange=async()=>{
+  const id=active,value=Number($(key).value)
+  const isTimer=key==='contactTimer'
+  if(isTimer&&value&&!confirm('По истечении срока Ducky удалит контакт, историю и неотправленные пакеты из этого профиля и заблокирует вкладку. Для новой связи понадобится приглашение. Копии собеседника и выгруженные файлы сохранятся. Продолжить?')){
+    refreshDial();return
+  }
+  $('settings').inert=true
+  try{
+    await command(isTimer?'contacttimer':'dial',isTimer?{id,seconds:value}:{id,level:value})
+    if(active===id){collapseClip();render()}
+  }catch{error()}
+  finally{
+    $('settings').inert=false
+    if(active===id&&current())refreshDial()
+  }
+}
+window.addEventListener('contactexpired',closeAll)
+click('archiveList',()=>{archived=!archived;$('filter').value='';list()})
+click('archiveChat',async()=>{
+  await command('archive',{id:active});$('settings').close();await home()
+})
+function swipe(node,onSwipe){
+  let start,dx=0,drag=false
+  node.addEventListener('touchstart',e=>{
+    const p=e.touches[0]
+    start=e.touches.length===1&&p.clientX>32&&!e.target.closest('button,input')?p:null
+    dx=0;drag=false
+  },{passive:true})
+  node.addEventListener('touchmove',e=>{
+    if(!start)return
+    if(e.touches.length!==1){reset();return}
+    const p=e.touches[0],x=p.clientX-start.clientX,y=p.clientY-start.clientY
+    if(!drag&&Math.abs(y)>12&&Math.abs(y)>Math.abs(x)){reset();return}
+    if(Math.abs(x)<10&&!drag)return
+    if(e.cancelable)e.preventDefault()
+    drag=true;dx=x
+    if(!reduceMotion.matches)node.style.transform='translateX('+Math.max(-80,Math.min(80,x*.68))+'px)'
+    node.classList.toggle('armed',Math.abs(x)>68)
+  },{passive:false})
+  function reset(){start=null;node.style.transform='';node.classList.remove('armed')}
+  node.addEventListener('touchcancel',reset)
+  node.addEventListener('touchend',e=>{
+    const fire=start&&drag&&Math.abs(dx)>68
+    reset()
+    if(fire){
+      if(e.cancelable)e.preventDefault()
+      Promise.resolve(onSwipe(dx<0)).catch(error)
+    }
+  },{passive:false})
+}
+function quietAudio(){
+  for(const a of document.querySelectorAll('.spoken audio'))a.pause()
+}
+function waveform(canvas,values,ratio=0){
+  const g=canvas.getContext('2d'),h=canvas.height,step=canvas.width/values.length
+  g.clearRect(0,0,canvas.width,h)
+  g.lineWidth=step*.55;g.lineCap='round'
+  for(let i=0;i<values.length;i++){
+    const half=Math.max(1,Math.min(.44,values[i])*h),x=(i+.5)*step
+    g.strokeStyle=i<ratio*values.length?'#168bf3':'#8094ab'
+    g.beginPath();g.moveTo(x,h/2-half);g.lineTo(x,h/2+half);g.stroke()
+  }
+}
+function showVoice(row,url,sealed,clip,id){
+  row.classList.remove('clip');row.classList.add('spoken')
+  const bar=el('div','','soundbar'),play=el('button',''),a=el('audio',''),seek=el('input',''),time=el('small','')
+  const wave=el('canvas',''),track=el('div','','soundtrack')
+  wave.width=320;wave.height=60
+  seek.type='range';seek.min=0;seek.max=1000;seek.value=0
+  seek.setAttribute('aria-label','Перемотать голосовое')
+  play.setAttribute('aria-label','Воспроизвести голосовое')
+  track.append(wave,seek);bar.append(play,track,time,a);row.append(bar)
+  bar.onclick=bar.onkeydown=e=>e.stopPropagation()
+  a.ducky={row,url,sealed,id,chat:active,audio:a}
+  const points=clip.peaks.map(n=>n/510),hidden=new Float32Array(40)
+  let frame
+  const total=()=>Number.isFinite(a.duration)&&a.duration>0?a.duration:clip.duration_ms/1000
+  const update=()=>{
+    const covered=sealed&&!a.hasAttribute('src')
+    const r=Math.min(1,a.currentTime/total())
+    time.textContent=covered?'Закрыто':clock(a.paused&&!a.currentTime?Math.ceil(total()):a.currentTime)
+    seek.disabled=!a.hasAttribute('src')||!Number.isFinite(a.duration)
+    seek.value=Math.round(r*1000)
+    waveform(wave,covered?hidden:points,r)
+  }
+  function draw(){
+    if(!a.isConnected||a.paused)return
+    update()
+    if(!reduceMotion.matches)frame=requestAnimationFrame(draw)
+  }
+  function reset(){
+    cancelAnimationFrame(frame);play.classList.remove('listening')
+    play.setAttribute('aria-label','Воспроизвести голосовое')
+  }
+  a.dispose=()=>{a.pause();reset();a.removeAttribute('src');a.load()}
+  a.onpause=reset
+  a.onended=()=>{reset();if(sealed){a.removeAttribute('src');a.load()}else a.currentTime=0;update()}
+  a.ontimeupdate=a.ondurationchange=update
+  seek.oninput=()=>{if(Number.isFinite(a.duration))a.currentTime=a.duration*seek.value/1000}
+  play.onclick=async()=>{
+    if(!a.paused){a.pause();return}
+    quietAudio();collapseClip()
+    try{
+      if(!a.hasAttribute('src'))a.src=url
+      await a.play()
+      if(document.hidden||!a.isConnected){a.pause();return}
+      play.classList.add('listening');play.setAttribute('aria-label','Пауза')
+      draw()
+    }catch(e){reset();if(e.name!=='AbortError')say('Не удалось воспроизвести голосовое.')}
+  }
+  update()
+}
+function endInput(t){
+  if(t.started!=null){t.spent=elapsed(t);t.started=null}
+  clearInterval(t.timer)
+  if(t.rec&&t.rec.state!=='inactive')t.rec.stop()
+  t.stream?.getTracks().forEach(track=>track.stop())
+  if(t.ctx){t.ctx.close().catch(()=>{});t.ctx=null}
+}
+function dropVoice(){
+  const t=voiceTask;voiceTask=null
+  if(t){
+    endInput(t)
+    if(t.audio){t.audio.pause();URL.revokeObjectURL(t.audio.src)}
+  }
+  $('voiceNote').close()
+}
+click('voiceCancel',dropVoice)
+$('voiceNote').oncancel=dropVoice
+click('speak',async()=>{
+  if(!current()||voiceTask||mode||field.value||call||capture||document.hidden)return
+  quietAudio();collapseClip()
+  const t=voiceTask={id:active,spent:0}
+  $('voiceTitle').textContent='Голосовое сообщение'
+  $('voiceHint').textContent='Доступ к микрофону…'
+  for(const id of ['voicePause','voiceStop','voiceSend','voicePlay'])hide(id,true)
+  $('voicePause').textContent='Пауза';$('voicePlay').textContent='Слушать'
+  $('voiceSend').disabled=false
+  const levels=new Float32Array(58)
+  waveform($('levels'),levels)
+  modal('voiceNote')
+  try{
+    const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(m=>MediaRecorder.isTypeSupported(m))
+    if(!mime)throw Error()
+    t.ctx=new AudioContext()
+    await t.ctx.resume()
+    if(voiceTask!==t)return
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true})
+    if(t!==voiceTask||document.hidden){stream.getTracks().forEach(track=>track.stop());return}
+    t.stream=stream
+    const analyser=t.ctx.createAnalyser()
+    analyser.fftSize=512
+    t.ctx.createMediaStreamSource(stream).connect(analyser)
+    const samples=new Float32Array(512),parts=[],history=[]
+    let bytes=0
+    const rec=t.rec=new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:48000})
+    rec.ondataavailable=e=>{
+      bytes+=e.data.size;parts.push(e.data)
+      if(bytes>540000&&rec.state!=='inactive')endInput(t)
+    }
+    rec.onerror=()=>{if(t===voiceTask){dropVoice();say('Ошибка записи микрофона.')}}
+    rec.onstop=()=>{
+      endInput(t)
+      if(t!==voiceTask)return
+      hide('voicePause',true);hide('voiceStop',true)
+      if(!bytes||bytes>635000||elapsed(t)<.35){$('voiceHint').textContent='Запишите заново, от 1 до 60 секунд.';return}
+      t.peaks=Array.from({length:40},(_,i)=>{
+        const start=Math.floor(i*history.length/40)
+        const end=Math.max(start+1,Math.floor((i+1)*history.length/40))
+        return Math.min(255,Math.round(Math.max(0,...history.slice(start,end))*510))
+      })
+      t.duration_ms=Math.min(61000,Math.round(elapsed(t)*1000))
+      t.blob=new Blob(parts,{type:mime.split(';')[0]})
+      waveform($('levels'),levels)
+      t.audio=new Audio(URL.createObjectURL(t.blob))
+      t.audio.onpause=()=>$('voicePlay').textContent='Слушать'
+      t.audio.ontimeupdate=()=>{if(t===voiceTask)waveform($('levels'),levels,t.audio.currentTime/elapsed(t))}
+      $('voiceHint').textContent='Прослушайте перед отправкой'
+      hide('voicePlay',false);hide('voiceSend',false)
+    }
+    rec.start(500);t.started=performance.now()
+    hide('voiceStop',false);hide('voicePause',false)
+    $('voiceHint').textContent='Запись · до 1 минуты'
+    t.timer=setInterval(()=>{
+      if(rec.state!=='recording')return
+      analyser.getFloatTimeDomainData(samples)
+      levels.copyWithin(0,1);levels[57]=Math.max(...samples.map(Math.abs));history.push(levels[57])
+      if(!reduceMotion.matches)waveform($('levels'),levels)
+      $('voiceTitle').textContent=clock(elapsed(t))
+      if(elapsed(t)>=60)endInput(t)
+    },80)
+  }catch{if(t===voiceTask){dropVoice();say('Проверьте доступ к микрофону и поддержку аудиозаписи.')}}
+})
+click('voicePause',()=>{
+  const t=voiceTask,rec=t.rec
+  const pause=rec.state==='recording'
+  if(pause){t.spent=elapsed(t);t.started=null;rec.pause()}
+  else{t.started=performance.now();rec.resume()}
+  $('voiceHint').textContent=pause?'Пауза · микрофон включён':'Запись · до 1 минуты'
+  $('voicePause').textContent=pause?'Продолжить':'Пауза'
+})
+click('voiceStop',()=>endInput(voiceTask))
+click('voicePlay',async()=>{
+  const a=voiceTask.audio
+  if(a.paused){await a.play();$('voicePlay').textContent='Пауза'}
+  else a.pause()
+})
+click('voiceSend',async()=>{
+  const t=voiceTask
+  if(!t?.blob||active!==t.id||t.sending)return
+  $('voiceSend').disabled=t.sending=true;t.audio.pause()
+  try{
+    const data=await encodeBlob(t.blob)
+    if(t!==voiceTask||document.hidden||active!==t.id)return
+    await command('send',{id:t.id,text:'Голосовое сообщение',clip:{mime:t.blob.type,data,peaks:t.peaks,duration_ms:t.duration_ms}})
+    if(t===voiceTask)dropVoice()
+    render();pump()
+  }catch{
+    if(t===voiceTask){$('voiceHint').textContent='Не отправлено. Проверьте очередь и память.';t.sending=$('voiceSend').disabled=false}
+  }
+})
+
 function avatar(node,c){
   node.className=c.id===me()?'saved':c.id===scratchID?'labIcon':'face'+(parseInt(c.id[0],16)%5)
   node.textContent=localOnly(c.id)?'':Array.from(title(c).trim())[0]?.toUpperCase()||'•'
@@ -446,12 +695,18 @@ function list(){
   $('list').replaceChildren()
   document.querySelector('header h1').textContent=calls?'Звонки':contacts?'Контакты':'Чаты'
   for(const k of ['contacts','chats','calls'])$(k).classList.toggle('active',k===(calls?'calls':contacts?'contacts':'chats'))
+  if(calls||contacts)archived=false
+  const archivedCount=state().chats.filter(c=>c.archived&&!c.protected).length
+  if(!archivedCount)archived=false
+  hide('archiveList',!archivedCount||contacts||calls||!!q)
+  $('archiveList').textContent=archived?'‹  Все чаты':'Архив  ·  '+archivedCount+'  ›'
   const visible=state().chats.filter(c=>!c.protected&&!localOnly(c.id))
-  hide('hint',!!visible.length||!!q||(!contacts&&!calls&&!!find(scratchID)))
+  hide('hint',archived||!!visible.length||!!q||(!contacts&&!calls&&!!find(scratchID)))
   hide('trychat',contacts||calls||!!find(scratchID))
   $('hint').querySelector('h2').textContent=calls?'Кому позвонить?':contacts?'Добавьте контакт':'Начните переписку'
   $('hint').querySelector('p').textContent=calls?'Свяжите устройства и установите прямое соединение.':'Передайте приглашение лично или примите код от друга.'
   for(const c of [...state().chats].sort((a,b)=>Number(b.pinned)-Number(a.pinned)||(b.messages.at(-1)?.time||0)-(a.messages.at(-1)?.time||0))){
+    if(!q&&!calls&&!contacts&&c.archived!==archived)continue
     if(c.protected||((contacts||calls)&&localOnly(c.id)))continue
     if(q&&!title(c).toLowerCase().includes(q)&&(c.protected||!c.messages.some(l=>l.text.toLowerCase().includes(q))))continue
     const row=el('div','','row')
@@ -460,7 +715,7 @@ function list(){
     const name=el('span',title(c))
     const status=calls?(online(c.id)?'Аудио или видео':'Нужно подключиться'):c.id===scratchID?'Только на этом устройстве':c.draft?'Черновик':c.id===me()?'Личные заметки':!c.group?'Ждём ответ':online(c.id)?'Прямая связь':pending(c.id).length?'В очереди · '+pending(c.id).length:'Контакт сохранён'
     const last=c.messages.at(-1)
-    const preview=prefs().previews&&!contacts&&!calls&&!c.draft&&last&&!last.expires
+    const preview=!c.dial&&prefs().previews&&!contacts&&!calls&&!c.draft&&last&&!last.expires
     name.append(el('small',preview?last.text:status,c.draft?'draft':''))
     const icon=el('b','');avatar(icon,c)
     row.append(icon,name)
@@ -477,15 +732,20 @@ function list(){
     }else if(c.unread) row.append(el('em',c.unread,'badge'))
     else if(last||c.pinned)row.append(el('em',c.pinned?'◆':new Date(last.time*1000).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})))
     row.onclick=()=>openChat(c.id).catch(error)
+    if(!contacts&&!calls)swipe(row,async left=>{
+      await command(left?'archive':'pin',{id:c.id})
+      if(!active)list()
+    })
     $('list').append(row)
   }
 }
+let lastThread=null,lastBubble=null
 function render(){
   if(!state()||!$('account').hidden)return
   const c=current()
   document.querySelector('header').hidden=!!c
   hide('home',!!c);hide('chat',!c);document.querySelector('footer').hidden=!!c
-  if(!c)return list()
+  if(!c){lastThread=null;return list()}
   const notes=localOnly(c.id),blocked=c.locked||(!notes&&!c.group)
   $('name').textContent=c.locked?'Секретный чат':title(c)
   avatar($('info'),c)
@@ -496,9 +756,9 @@ function render(){
   hide('routeHint',notes||online(c.id))
   $('protect').querySelector('span').textContent=c.protected?'Закрыть':'Скрыть чат'
   $('back').querySelector('span').textContent=calls||contacts?'Назад':'Чаты'
-  for(const key of ['audio','camera']){hide(key,notes||blocked);$(key).disabled=!online(c.id)}
+  for(const key of ['audio','camera']){hide(key,notes||blocked);$(key).disabled=!online(c.id)||c.dial===2}
   hide('protect',c.id===scratchID)
-  $('messages').classList.toggle('shield',c.protected||prefs().shield)
+  $('messages').classList.toggle('shield',!!c.dial||c.protected||prefs().shield)
   $('protect').disabled=false
   const lifetime=effectiveTTL(c)
   if(lifetime){
@@ -513,7 +773,9 @@ function render(){
   send.disabled=blocked||!field.value.trim()||editing
   const q=$('query').value.toLowerCase()
   const lines=c.messages.filter(l=>l.text.toLowerCase().includes(q))
-  const keep=focusClip?.chat===active&&lines.some(l=>l.id===focusClip.id&&l.clip)?focusClip:null
+  const playing=focusClip||[...document.querySelectorAll('.spoken audio')].find(a=>!a.paused)?.ducky
+  const keep=playing?.chat===active&&lines.some(l=>l.id===playing.id&&l.clip)&&
+    (!playing.audio||playing.sealed===(c.protected||!!c.dial))?playing:null
   clearPlayers(keep)
   const feed=$('messages')
   for(const child of [...feed.children])if(child!==keep?.row)child.remove()
@@ -542,16 +804,22 @@ function render(){
       countdown.dataset.expires=line.expires
       tick(countdown);row.querySelector('time').prepend(countdown)
     }
+    if(!retained)swipe(row,left=>{
+      if(!left||active!==c.id||!current()?.messages.some(m=>m.id===line.id))return
+      cancel();chosen=line.id;$('reply').click()
+    })
+    if(!q&&lastThread===active&&lastBubble!==line.id&&line===c.messages.at(-1)&&line.mine)row.classList.add('arriving')
     row.onclick=()=>actions(line)
     row.onkeydown=e=>{if(e.key==='Enter')row.click()}
     if(retained)anchor=null
     else append(row)
   }
+  lastThread=active;lastBubble=c.messages.at(-1)?.id
   if(chosen&&!c.messages.some(m=>m.id===chosen)){cancel();$('actions').close()}
   if(!keep)$('thread').scrollTop=$('thread').scrollHeight
 }
 async function home(){
-  collapseClip();discardClip();say('')
+  dropVoice();collapseClip();discardClip();say('')
   clearTimeout(secretTimer);clearTimeout(draftTimer)
   const c=current()
   if(c&&!c.locked&&mode!=='edit'&&field.value!==c.draft)await saveDraft()
@@ -582,7 +850,7 @@ $('thread').addEventListener('touchend',e=>{
   if(startEdge?.clientX<32&&end.clientX-startEdge.clientX>80&&Math.abs(end.clientY-startEdge.clientY)<40)home().catch(closeAll)
   startEdge=null
 },{passive:true})
-click('chats',()=>{calls=contacts=false;hide('account',true);$('filter').value='';render()})
+click('chats',()=>{archived=false;calls=contacts=false;hide('account',true);$('filter').value='';render()})
 click('calls',()=>{calls=true;contacts=false;hide('account',true);$('filter').value='';render()})
 click('contacts',()=>{calls=false;contacts=true;hide('account',true);$('filter').value='';render()})
 $('filter').oninput=()=>{say('');list()}
@@ -685,13 +953,13 @@ for(const k of ['reply','edit'])click(k,async()=>{
   $('actions').close();field.focus()
 })
 click('cancel',()=>{cancel();render()})
-const effectiveTTL=c=>state().privacy.maximum?Math.min(c.lifetime||86400,86400):c.lifetime
+const effectiveTTL=c=>limit(c)?Math.min(c.lifetime||limit(c),limit(c)):c.lifetime
 click('info',()=>{
   const c=current()
   $('detailName').textContent=title(c)
   avatar($('contactMark'),c)
-  for(const item of $('ttl').options)item.disabled=state().privacy.maximum&&(!+item.value||+item.value>86400)
-  $('ttl').value=effectiveTTL(c)
+  refreshDial()
+  hide('archiveChat',c.protected);$('archiveChat').textContent=c.archived?'Вернуть из архива':'В архив'
   $('pin').textContent=c.pinned?'Открепить':'Закрепить'
   $('securityInfo').textContent=localOnly(c.id)?'Локальное зашифрованное хранилище. Сообщения остаются здесь.':'Сквозное шифрование MLS · Сверьте этот ключ Ed25519 с ключом в настройках собеседника лично.'
   $('identity').textContent=c.key
@@ -902,6 +1170,7 @@ async function offer(fresh){
 click('invite',()=>offer(true))
 click('offer',()=>offer(false))
 click('export',()=>{
+  if(deadlinePassed(current()))return expire()
   const items=[]
   let remaining=5900000
   for(const item of pending(active)){
@@ -990,8 +1259,9 @@ function endCall(notify=true){
   $('calling').close()
 }
 function beginCall(id,video,offer){
-  if(prefs().files_only||call||$('recorder').open||!online(id)||find(id).locked||document.hidden)return
+  if(voiceTask||find(id)?.dial===2||deadlinePassed(find(id))||prefs().files_only||call||$('recorder').open||!online(id)||find(id).locked||document.hidden)return
   collapseClip()
+  quietAudio()
   const peer=new DuckyPeer(async event=>{
     if(!online(id))throw Error('offline')
     await command('action',{id,event});pump()
@@ -1021,7 +1291,7 @@ function beginCall(id,video,offer){
   modal('calling')
 }
 function incomingCall({id,event}){
-  if(event.action==='offer'&&prefs().reject_calls){
+  if(event.action==='offer'&&(prefs().reject_calls||find(id)?.dial===2)){
     command('action',{id,event:{...event,action:'end',sent:Math.floor(Date.now()/1000),sdp:''}}).then(pump).catch(error)
     return
   }
@@ -1049,7 +1319,7 @@ function tick(node){
 async function expire(){
   if(!state()?.profile||document.hidden)return
   for(const node of $('messages').querySelectorAll('[data-expires]'))tick(node)
-  if(state().chats.some(c=>c.messages.some(m=>m.expires&&m.expires<=Date.now()/1000))){
+  if(state().chats.some(c=>deadlinePassed(c)||c.messages.some(m=>m.expires&&m.expires<=Date.now()/1000))){
     try{
       await command('open')
       if(chosen&&!current()?.messages.some(m=>m.id===chosen)){cancel();$('actions').close()}
@@ -1102,6 +1372,7 @@ click('speed',()=>{
   $('speed').textContent=v.playbackRate+'×'
 })
 function clearPlayers(keep=null){
+  for(const a of document.querySelectorAll('.spoken audio'))if(a!==keep?.audio)a.dispose()
   if(!keep)collapseClip()
   for(const v of document.querySelectorAll('.disc video')){
     if(v===keep?.video)continue
@@ -1114,7 +1385,8 @@ function showClip(row,line){
   const bytes=Uint8Array.from(atob(line.clip.data),v=>v.charCodeAt(0))
   const url=URL.createObjectURL(new Blob([bytes],{type:line.clip.mime}))
   players.add(url)
-  const sealed=current().protected
+  const sealed=current().protected||!!current().dial
+  if(line.clip.mime.startsWith("audio/"))return showVoice(row,url,sealed,line.clip,line.id)
   if(line.clip.mime==='image/jpeg'){
     const photo=el('img','')
     photo.alt='Фото';photo.draggable=false;photo.className='still'
@@ -1170,6 +1442,7 @@ function showClip(row,line){
   b.onclick=e=>{
     e.stopPropagation()
     if(held){held=false;return}
+    quietAudio()
     if(focusClip?.video!==video){
       collapseClip()
       focusClip={video,b,row,url,id:line.id,chat:active}
@@ -1290,6 +1563,7 @@ async function openLens(){
   if(capture||call||document.hidden||!current()||current().locked)return
   if(!window.MediaRecorder||!navigator.mediaDevices||!HTMLCanvasElement.prototype.captureStream)return say('Браузер не поддерживает запись с обрезкой кадра.')
   if(field.value||mode)return say('Завершите редактирование текста перед записью.')
+  quietAudio()
   const c=capture={id:active,spent:0},v=$('preview')
   collapseClip();previews()
   for(const id of ['watch','retake','preview','stop','pauseClip','sendclip','torch','switchLens'])hide(id,true)

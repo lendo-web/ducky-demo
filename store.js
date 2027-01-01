@@ -1,5 +1,6 @@
-import init,{browser_step} from './veil_client.js?v=mist1'
+import init,{browser_step} from './veil_client.js?v=brook1'
 
+const slots=['device','alternate','persona1','persona2','persona3']
 let db, account, generation=0, queue=Promise.resolve()
 export const state=()=>account?.result.view
 export const epoch=()=>generation
@@ -8,11 +9,11 @@ export function lock(){generation++;account=null}
 
 export async function start(){
   if(location.protocol!=='https:'||!crypto.subtle)throw Error('HTTPS')
-  await init({module_or_path:'./veil_client_bg.wasm?v=mist1'})
+  await init({module_or_path:'./veil_client_bg.wasm?v=brook1'})
   const r=indexedDB.open('ducky',1)
   r.onupgradeneeded=()=>r.result.createObjectStore('vault')
   db=await new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=no})
-  return Boolean(await read('device')||await read('alternate'))
+  return (await Promise.all(slots.map(read))).some(Boolean)
 }
 function read(slot){
   return new Promise((ok,no)=>{
@@ -52,12 +53,22 @@ async function fresh(slot,pass,name,email){
   step({op:'settings',preferences:{...result.view.preferences,accent:'blue'}})
   return {slot,key,salt,version:0,result}
 }
-export async function enroll(currentPass,secondPass){
+export async function enroll(currentPass,secondPass,alias=null){
   const a=account
   if(!a||a.slot!=='device'||currentPass===secondPass)throw Error('credential')
   if(await derive(currentPass,a.salt)!==a.key||await derive(secondPass,a.salt)===a.key)throw Error('credential')
   const {name,email}=a.result.view.profile
-  const next=await fresh('alternate',secondPass,name,email)
+  const rows=await Promise.all(slots.map(read))
+  const slot=alias===null?'alternate':slots.find((slot,i)=>i>=2&&!rows[i])
+  if(!slot||(alias!==null&&(!/^[a-z0-9_]{3,32}$/i.test(alias)||alias.toLowerCase()===name.toLowerCase())))throw Error('alias')
+  for(const row of rows.slice(1)){
+    if(!row)continue
+    const key=await derive(secondPass,row.salt)
+    try{browser_step(JSON.stringify({key,command:{op:'open'},vault:row.vault}))}
+    catch{continue}
+    throw Error('credential')
+  }
+  const next=await fresh(slot,secondPass,alias??name,alias===null?email:'')
   if(a!==account||document.hidden)throw Error('stale')
   await new Promise((ok,no)=>{
     const tx=db.transaction('vault','readwrite',{durability:'strict'})
@@ -74,7 +85,7 @@ export async function enroll(currentPass,secondPass){
 }
 export async function unlock(pass,creating,name,email){
   const g=generation
-  const rows=await Promise.all([read('device'),read('alternate')])
+  const rows=await Promise.all(slots.map(read))
   if(creating===rows.some(Boolean)||!name||account)throw Error('credential')
   let a
   if(creating){
@@ -89,7 +100,7 @@ export async function unlock(pass,creating,name,email){
       const p=result.view.profile
       if(![p.name,p.email].some(v=>v.toLowerCase()===name.toLowerCase()))continue
       if(a||result.view.server!==location.origin)throw Error('credential')
-      a={slot:i?'alternate':'device',key,salt:row.salt,version:row.version,result}
+      a={slot:slots[i],key,salt:row.salt,version:row.version,result}
     }
   }
   if(!a||g!==generation||account||document.hidden)throw Error('credential')
@@ -118,7 +129,9 @@ export function change(command){
     const signal=command.op==='openspace'?result.space:result.signal
     delete result.space
     delete result.signal
+    const expired=a.result.view.chats.some(c=>c.until&&!result.view.chats.some(n=>n.id===c.id))
     a.result=result
+    if(expired)window.dispatchEvent(new Event('contactexpired'))
     return signal
   })
   queue=job.catch(()=>{})
