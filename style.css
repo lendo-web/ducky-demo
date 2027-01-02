@@ -612,3 +612,21 @@ body.dark.oled #thread{background:#000}
 #mailSettings,#mailSetup{color:var(--accent);background:var(--surface);font-weight:550;min-height:44px}
 #mailDialog p{line-height:1.4;font-size:15px}
 #mailDialog #mailNote{color:var(--text);font-weight:550}
+#easy,#peerCheck{padding:20px;border-radius:24px;max-height:88dvh}
+#easy input{width:100%;min-height:46px;display:block;margin:7px 0 14px;padding:10px 12px;border-radius:12px;background:var(--paper);font-size:16px;color:var(--text)}
+#easy label{display:block;font-size:14px;text-align:left;color:var(--sub)}
+#easy p,#peerCheck p{font-size:15px;line-height:1.38}
+#easy #linkNote{color:var(--text);font-size:14px;overflow-wrap:anywhere}
+#joinBox{margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
+#easy button:not(.primary):not(.dismiss){color:var(--accent);font-size:16px}
+#easy #useCode{background:var(--paper);font-weight:600}
+#shortKey,#peerPrint{display:block;font:600 18px ui-monospace,monospace;margin-bottom:12px;text-align:center}
+#deployLink{display:block;padding:11px 0;font-weight:600;font-size:16px;color:var(--accent);text-decoration:none}
+#easy #singleCode{font:14px ui-monospace,monospace}
+#easy h2{padding-right:72px;text-align:left}
+#easy .dismiss{width:auto;float:right;color:var(--accent);background:none;font-size:16px;padding:0;margin:-6px 0 0}
+#easyMain.guestFirst{display:flex;flex-direction:column}
+.guestFirst #easyAlias{order:-2}
+.guestFirst #joinBox{order:-1;padding:0;margin:0 0 8px;border:0}
+#easy .guestFirst #useCode{background:var(--accent);color:var(--surface)}
+#easy .guestFirst #makeCode{color:var(--accent);background:none;font-weight:500}

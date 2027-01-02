@@ -3,10 +3,10 @@
 <head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://ntfy.sh; style-src 'self'; media-src blob:; img-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://*.workers.dev; style-src 'self'; media-src blob:; img-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
 <link rel="icon" href="./ducky.svg"><link rel="apple-touch-icon" href="./apple.png"><title>Ducky · Личный чат</title>
-<link rel="stylesheet" href="./style.css?v=courier1">
-<script type="module" src="./app.js?v=courier1"></script>
+<link rel="stylesheet" href="./style.css?v=duckycf1">
+<script type="module" src="./app.js?v=duckycf1"></script>
 </head><body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
 <symbol id="phone" viewBox="0 0 24 24"><path d="M7 3H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-4l-5-2-2 2a15 15 0 0 1-6-6l2-2-2-5z"/></symbol>
@@ -49,7 +49,7 @@
 <section id="home" hidden>
 <form id="lookup" autocomplete="off"><svg><use href="#find"/></svg><input id="filter" type="text" enterkeyhint="search" placeholder="Поиск" aria-label="Поиск" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"><button aria-label="Искать" type="submit">↵</button></form>
 <button id="archiveList" hidden>Архив</button><div id="list"></div>
-<div id="hint"><img src="./ducky.svg" alt=""><h2>Начните переписку</h2><p>Пригласите человека с другого устройства или примите его приглашение.</p><button id="join">Связать устройства</button><button id="trychat">Открыть тестовый чат</button></div>
+<div id="hint"><img src="./ducky.svg" alt=""><h2>Начните переписку</h2><p>Отправьте одно приглашение или вставьте код друга.</p><button id="join">Добавить контакт</button><button id="trychat">Открыть тестовый чат</button></div>
 </section>
 <section id="chat" hidden>
 <div class="contact"><button id="back" aria-label="Назад"><svg><use href="#chevron"/></svg><span>Чаты</span></button>
@@ -145,8 +145,8 @@
 <div id="lab" class="subpage" hidden><div class="bundle"><button id="scratch"></button><button id="erase">Удалить тестовый чат</button></div><p>Проверяйте сообщения, фото, кружки и таймеры без собеседника. Всё останется в зашифрованном профиле. После удаления можно создать новый пустой чат.</p></div>
 <div id="help" class="subpage" hidden>
 <h3>Как записать кружок</h3><div class="bundle identity">Нажмите камеру, чтобы начать запись. Синяя стрелка сразу отправит кружок. «Просмотр» остановит запись без отправки. При удержании камеры сдвиньте палец вверх для записи без рук или влево для отмены. Отпустите для просмотра. До минуты, запись может закончиться раньше из-за размера. В открытом кружке ведите по краю или по волне вверху для перемотки. В секретных чатах коснитесь кружка, чтобы открыть его со звуком.</div>
-<h3>Как начать переписку</h3><div class="bundle identity">В «Чатах» нажмите на карандаш. Создайте приглашение и передайте его лично. Друг откроет его в Ducky и вернёт код ответа. Сверьте ключи в профилях.</div>
-<h3>Почему сообщение в очереди?</h3><div class="bundle identity">В чате нажмите аватар → «Включить автодоставку» на обоих устройствах. Для коротких сообщений держите открытым сам чат. Если сервис недоступен или пакет слишком большой, нажмите статус под именем и передайте файл или подключитесь напрямую.</div>
+<h3>Как начать переписку</h3><div class="bundle identity">Карандаш в «Чатах» → «Создать приглашение». Отправьте один код. Второй человек вставляет его и нажимает «Подключиться». Для нового контакта сверьте отпечаток и подтвердите. В существующем чате выберите аватар → «Связаться по коду».</div>
+<h3>Почему сообщение в очереди?</h3><div class="bundle identity">Для приёма откройте Ducky и разблокируйте профиль. Подтверждение появится после приёма. Если сервер ещё не подключён, нажмите аватар → «Связаться по коду». Звонкам требуется прямая связь.</div>
 <p>Ducky для браузера. Независимого аудита безопасности пока нет.</p></div>
 <p id="prefError" role="alert"></p>
 </div></section>
@@ -184,15 +184,45 @@
 
 <footer hidden><button id="contacts"><svg><use href="#people"/></svg>Контакты</button><button id="calls"><svg><use href="#phone"/></svg>Звонки</button><button id="chats"><svg><use href="#bubble"/></svg>Чаты</button><button id="profile"><svg><use href="#gear"/></svg>Настройки</button></footer>
 </main>
+<dialog id="peerCheck"><h2>Сверка контакта</h2><p>Покажите этот отпечаток собеседнику. Он должен совпасть на обоих экранах.</p><strong id="peerPrint"></strong><button data-close>Готово</button></dialog>
+<dialog id="easy" aria-labelledby="easyTitle">
+<button data-close class="dismiss">Готово</button><h2 id="easyTitle">Новый чат</h2>
+<div id="easyMain">
+<label id="easyAlias">Имя у вас в контактах<input id="easyName" maxlength="40" autocomplete="off" placeholder="Имя"></label>
+<button class="primary" id="makeCode">Пригласить</button>
+<div id="joinBox">
+<label>Получили приглашение?<input id="easyCode" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="none" placeholder="Вставьте код Ducky"></label>
+<button id="useCode">Подключиться</button></div>
+<p>Принимайте код только от знакомых. Очередь отправится автоматически. Cloudflare видит IP, время, публичные ключи и размер пакетов. Хранение до 12 часов. Обновите оба устройства.</p>
+<button id="setupWorker">Настроить сервер</button>
+<button id="manualLink">Обмен вручную</button>
+</div>
+<div id="waitingBox" hidden>
+<p>Отправьте код лично. Он действует 10 минут и подходит для одного подключения.</p>
+<button id="copyInvite" class="primary">Скопировать код</button>
+<button id="shareInvite" hidden>Поделиться</button><input id="singleCode" readonly aria-label="Одноразовый код">
+<button id="revokeInvite">Отменить приглашение</button>
+</div>
+<div id="acceptBox" hidden>
+<p id="verifyPeer"></p>
+<strong id="shortKey"></strong><label id="confirmAlias">Имя контакта<input id="acceptedName" maxlength="40" autocomplete="off"></label>
+<button id="confirmPeer" class="primary">Подтвердить</button>
+<button id="rejectPeer">Отклонить</button></div>
+<div id="serverBox" hidden>
+<p>Только для владельца. Создайте код доступа, сохраните его и вставьте в DUCKY_ACCESS при установке Worker. Собеседнику этот код не нужен.</p>
+<button id="genAccess">Создать и скопировать код доступа</button>
+<label>Код доступа<input type="password" id="serverKey" autocomplete="off" autocapitalize="none" maxlength="32"></label>
+<a id="deployLink" target="_blank" rel="noopener noreferrer" href="https://deploy.workers.cloudflare.com/?url=https://github.com/lendo-web/ducky-demo/tree/main/worker">Установить в Cloudflare</a>
+<p>После Deploy вставьте свой адрес workers.dev ниже. Сохраните код доступа в менеджере паролей. При блокировке он исчезнет с экрана.</p>
+<label>Адрес Worker<input id="serverHost" type="url" placeholder="ducky-inbox.example.workers.dev" autocorrect="off" autocapitalize="none" spellcheck="false"></label>
+<button id="saveServer" class="primary">Проверить и сохранить</button><button id="setupBack">Назад</button>
+</div>
+<p id="linkNote" role="status"></p>
+</dialog>
 <dialog id="mailDialog" aria-labelledby="mailTitle">
-<h2 id="mailTitle">Автодоставка</h2>
-<p>Включите на обоих телефонах. Пока этот чат открыт, Ducky отправляет очередь и проверяет входящие каждые 12 секунд. Для коротких сообщений. Большие файлы и звонки требуют другого способа связи.</p>
-<h3>Что увидит ntfy.sh</h3>
-<p>IP, браузер, время, размер, постоянный адрес канала и пакеты MLS. Это позволяет связать участников. Текст и ключи не передаются открыто. Канал публичный по адресу.</p>
-<p>Обычно пакеты хранятся 12 часов, резервные копии до 14 дней, журналы до 60 дней. Отключение не удаляет копии. Бесплатный лимит — 250 публикаций в день, включая ответы.</p>
-<p>При включении отправится и текущая очередь. Старые версии Ducky больше не откроют этот профиль.</p>
-<p role="status" id="mailNote"></p>
-<button id="mailEnable" class="primary">Проверить и включить</button><button data-close>Закрыть</button>
+<h2 id="mailTitle">Доставка сообщений</h2>
+<p id="mailNote" role="status"></p>
+<button id="mailEnable" class="primary">Связаться по коду</button><button data-close>Закрыть</button>
 </dialog>
 <dialog id="exchange">
 <h2>Обмен с контактом</h2>

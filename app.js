@@ -1,4 +1,4 @@
-import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=courier1'
+import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=duckycf1'
 // WebRTC handles DTLS-SRTP. Send SDP only through authenticated MLS events.
 // One peer connection per endpoint. Non-trickle ICE keeps SDP atomic.
 class DuckyPeer {
@@ -938,151 +938,310 @@ openButton.onkeydown=e=>{
 }
 openButton.onkeyup=e=>{if(viewing?.key===e.key)endWhisper()}
 openButton.onblur=()=>{if(viewing?.key)endWhisper()}
-// ntfy is an untrusted, temporary ciphertext carrier. No user or packet
-// identifiers are submitted. The browser supplies network metadata.
+// Only public contact material, authenticated MLS frames and transport credentials cross this boundary.
 const courierJobs=new Map()
-let courierBusy=false,probe=null
+let courierBusy=false
+const hostOK=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.workers\.dev$/
+const randomKey=()=>crypto.randomUUID().replaceAll('-','')
 function allowedMail(c){
   return !!(state()&&c?.group&&!c.locked&&!c.protected&&!c.dial&&!c.until&&!c.lifetime&&!prefs().files_only)
 }
 function mailJob(c){
-  if(!courierJobs.has(c.id))courierJobs.set(c.id,{sent:new Map(),seen:new Set(),next:0,retry:0,note:''})
+  if(!courierJobs.has(c.id))courierJobs.set(c.id,{sent:new Map(),next:0,retry:0,note:''})
   return courierJobs.get(c.id)
 }
 function mailUI(c){
   const enabled=!!c.courier
   for(const k of ['mailSettings','mailSetup'])hide(k,!c.group||localOnly(c.id)||c.locked)
-  const label=enabled?'Автодоставка · Включена':'Включить автодоставку'
-  $('mailSettings').textContent=$('mailSetup').textContent=label
+  $('mailSettings').textContent=$('mailSetup').textContent=enabled?'Автодоставка · Включена':'Связаться по коду'
   if(!enabled||online(c.id))return
-  const job=mailJob(c)
-  const queue=pending(c.id)
-  const large=queue.some(e=>e.body.length>4000)
-  $('connect').textContent='Автодоставка · ntfy.sh ›'
+  const job=mailJob(c),queue=pending(c.id)
+  $('connect').textContent='Автодоставка · MLS ›'
   hide('delivery',!job.note&&!queue.length)
-  $('deliveryTitle').textContent=job.note|| (large?'Пакет слишком большой':queue.every(e=>job.sent.has(e.packet))?'Ждём подтверждения':'Отправка через ntfy.sh')
-  $('deliveryDetail').textContent=large?'Передайте очередь файлом или напрямую':job.note?'Очередь сохранена · Другие способы':'Для приёма откройте этот чат на втором телефоне'
+  $('deliveryTitle').textContent=job.note||(queue.every(e=>job.sent.has(e.packet))?'Ждём подтверждения':'Отправка…')
+  $('deliveryDetail').textContent=job.note?'Очередь сохранена · Повторить':'Пакеты хранятся до 12 часов'
 }
 function showMail(){
   const c=current()
   if(!c?.group||localOnly(c.id))return
-  $('mailNote').textContent=allowedMail(c)?(c.courier?mailJob(c).note||'Включено на этом телефоне.':'Проверка отправит случайную строку без переписки.'):
-    'Нужен обычный чат без таймеров, скрытия, режима «Только файлы» и максимальной приватности.'
-  $('mailEnable').disabled=!allowedMail(c)
-  $('mailEnable').textContent=c.courier?'Отключить на этом телефоне':'Проверить и включить'
+  if(!c.courier&&allowedMail(c))return easy()
+  $('mailNote').textContent=c.courier?'Отключить доставку через '+c.worker[0]+'? Уже переданные пакеты останутся до получения или истечения срока.':'Нужен обычный чат без таймеров, скрытия, режима «Только файлы» и максимальной приватности.'
+  hide('mailEnable',!c.courier)
+  $('mailEnable').textContent='Отключить'
   modal('mailDialog')
 }
 click('mailSettings',showMail)
 click('mailSetup',showMail)
-async function ntfy(topic,body,controller,check=false){
-  if(!/^dky_[a-zA-Z0-9_-]{32}$/.test(topic))throw Error('topic')
-  const timer=setTimeout(()=>controller.abort(),12000)
+click('delivery',()=>{
+  if(!current()?.courier)return allowedMail(current())?easy():exchange()
+  const job=mailJob(current())
+  job.next=job.retry=0
+  job.sent.clear()
+  syncMail()
+})
+click('mailEnable',async()=>{
+  courierJobs.get(active)?.controller?.abort()
+  await command('courier',{id:active,enabled:false})
+  courierJobs.delete(active)
+  for(const k of ['mailDialog','exchange','settings'])$(k).close()
+  render()
+})
+async function rpc([host,key],msg,ctrl=new AbortController()){
+  if(!hostOK.test(host)||!/^[0-9a-f]{32}$/.test(key))throw Error('host')
+  const timer=setTimeout(()=>ctrl.abort(),18000)
   try{
-    const path=body?'?firebase=no'+(check?'&cache=no':''):'/json?poll=1&since=all'
-    const r=await fetch('https://ntfy.sh/'+topic+path,{method:body?'POST':'GET',body,signal:controller.signal,
-      credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'})
+    const r=await fetch('https://'+host+'/v1',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+      body:JSON.stringify(msg),signal:ctrl.signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'})
     if(!r.ok)throw Error(String(r.status))
-    let text='',total=0
     const reader=r.body.getReader(),decoder=new TextDecoder()
+    let text='',total=0
     while(true){
       const {done,value}=await reader.read()
       if(done)break
       total+=value.byteLength
-      if(total>(body?12000:1500000)){controller.abort();throw Error('size')}
+      if(total>(msg.op==='get'?1500000:30000)){ctrl.abort();throw Error('size')}
       text+=decoder.decode(value,{stream:true})
     }
-    const records=(text+decoder.decode()).trim().split('\n').filter(Boolean)
-    if(records.length>512)throw Error('size')
-    const items=records.map(s=>JSON.parse(s)).filter(x=>x.topic===topic&&x.event==='message'&&typeof x.message==='string'&&typeof x.id==='string')
-    if(body&&items[0]?.message!==body)throw Error('echo')
-    return items
+    return JSON.parse(text+decoder.decode())
   }finally{clearTimeout(timer)}
 }
 function mailError(e){
-  return e.message==='403'?'ntfy.sh отклонил запрос (403)':e.message==='429'?'Достигнут лимит ntfy.sh':e.message==='size'?'Переполнен канал ntfy.sh':'Нет доступа к ntfy.sh'
+  return ({'401':'Проверьте код доступа к серверу','403':'Сервер отклонил подключение','410':'Код истёк или уже использован','425':'Ожидаем подтверждения собеседника','429':'Лимит очереди. Повторим позже','503':'Сервер не настроен или недоступен',host:'Проверьте адрес и код доступа',code:'Неверный код приглашения',name:'Введите имя контакта',policy:'Отключите режим «Только файлы» и максимальную приватность для подключения',peer:'Код предназначен другому контакту'})[e.message]||'Не удалось подключиться. Проверьте сеть и адрес сервера.'
 }
-$('mailDialog').onclose=()=>probe?.abort()
-click('mailEnable',async()=>{
-  const c=current()
-  if(!allowedMail(c)||probe||document.hidden)return
-  $('mailEnable').disabled=true
-  const enabled=!c.courier
-  try{
-    if(enabled){
-      $('mailNote').textContent='Проверяем доступность…'
-      probe=new AbortController()
-      const topic='dky_'+crypto.randomUUID().replaceAll('-','')
-      await ntfy(topic,crypto.randomUUID(),probe,true)
-      await ntfy(topic,undefined,probe)
-      if(probe.signal.aborted||!$('mailDialog').open||document.hidden||active!==c.id)return
-    }
-    courierJobs.get(c.id)?.controller?.abort()
-    await command('courier',{id:c.id,enabled})
-    courierJobs.delete(c.id)
-    for(const k of ['mailDialog','exchange','settings'])$(k).close()
-    render()
-    say(enabled?'Откройте этот чат и включите автодоставку на втором телефоне.':'Автодоставка отключена.')
-  }catch(e){$('mailNote').textContent=mailError(e)+'. Настройки не изменены.'}
-  finally{probe=null;$('mailEnable').disabled=false}
-})
-function pauseMail(){
-  probe?.abort()
-  for(const job of courierJobs.values())job.controller?.abort()
-}
+function pauseMail(){for(const job of courierJobs.values())job.controller?.abort()}
 window.addEventListener('pagehide',pauseMail)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseMail()})
+let round=0
 async function syncMail(){
-  const c=current()
-  if(!state()||document.hidden||courierBusy||!c?.courier||!allowedMail(c)||online(c.id)||idlePassed())return
-  const job=mailJob(c),id=c.id,[inbox,outbox]=c.courier
-  if(Date.now()<job.retry)return
+  if(!state()||document.hidden||courierBusy||idlePassed()||prefs().files_only)return
+  const now=Date.now()
+  const ready=state().chats.filter(c=>{
+    if(!c.courier||!allowedMail(c)||online(c.id))return false
+    const job=mailJob(c)
+    return job.retry<=now&&(job.next<=now||pending(c.id).some(e=>(job.sent.get(e.packet)||0)<=now))
+  })
+  if(!ready.length)return
+  const c=ready[round++%ready.length],job=mailJob(c),id=c.id,[inbox,outbox]=c.courier
   const ctrl=job.controller=new AbortController()
-  const valid=()=>!ctrl.signal.aborted&&state()&&!document.hidden&&active===id&&current()?.courier?.[0]===inbox&&allowedMail(current())&&!online(id)&&!idlePassed()
+  const valid=()=>!ctrl.signal.aborted&&state()&&!document.hidden&&find(id)?.courier?.[0]===inbox&&allowedMail(find(id))&&!online(id)&&!idlePassed()
+  const send=msg=>rpc(c.worker,msg,ctrl)
   courierBusy=true
   try{
     if(Date.now()>=job.next){
-      job.next=Date.now()+12000
-      const items=await ntfy(inbox,undefined,ctrl)
+      job.next=Date.now()+(active===id?4500:14000)
+      const {items}=await send({op:'get',topic:inbox})
+      if(!Array.isArray(items)||items.length>8)throw Error('size')
+      const ids=[]
       for(const item of items){
         if(!valid())return
-        if(job.seen.has(item.id)||!/^[a-zA-Z0-9_-]{40,4000}$/.test(item.message))continue
+        if(typeof item.message!=='string'||!/^[a-zA-Z0-9_-]{40,1200000}$/.test(item.message))continue
         let result
         try{result=await command('collect',{id,body:item.message})}
-        catch{job.seen.add(item.id);continue}
+        catch{continue}
         if(!valid())return
-        // Persisted content is visible even if the return path goes offline.
-        render()
-        if(result?.answer)await ntfy(outbox,result.answer,ctrl)
-        job.seen.add(item.id)
-        if(job.seen.size>1024)job.seen.delete(job.seen.values().next().value)
+        if(active===id&&current().unread)await command('read',{id})
+        if(active===id||!active)render()
         if(!valid())return
-        if(current().unread)await command('read',{id})
-
+        if(result?.answer)await send({op:'put',topic:outbox,body:result.answer})
+        ids.push(item.id)
       }
+      if(ids.length&&valid())await send({op:'remove',topic:inbox,ids})
+      if(items.length===8&&ids.length)job.next=0
     }
+    if(!valid())return
     const queue=pending(id)
     for(const packet of job.sent.keys())if(!queue.some(e=>e.packet===packet))job.sent.delete(packet)
-    for(const e of queue){
-      if(!valid()||e.body.length>4000)break
-      if(!pending(id).some(item=>item.packet===e.packet))continue
-      if((job.sent.get(e.packet)||0)>Date.now())continue
-      await ntfy(outbox,e.body,ctrl)
-      job.sent.set(e.packet,Date.now()+10*3600000)
-      break
+    const e=queue.find(item=>(job.sent.get(item.packet)||0)<=Date.now())
+    if(e){
+      const result=await send({op:'put',topic:outbox,body:e.body})
+      if(!result.id)throw Error('upload')
+      job.sent.set(e.packet,Date.now()+12*3600000)
     }
     job.note=''
   }catch(e){
-    if(state()&&current()?.id===id&&!document.hidden){
+    if(state()&&!document.hidden&&!ctrl.signal.aborted||e.name==='AbortError'){
       job.note=mailError(e)
-      job.retry=Date.now()+(e.message==='429'?600000:60000)
+      job.retry=Date.now()+(e.message==='429'?60000:e.message==='425'?4000:15000)
     }
   }finally{
-    job.controller=null
-    courierBusy=false
+    job.controller=null;courierBusy=false
     if(state()&&current()?.id===id&&current()?.courier)mailUI(current())
   }
 }
-setInterval(syncMail,1000)
+setInterval(syncMail,900)
+// Pair over the existing OpenMLS KeyPackage/Welcome flow. The owner sends
+// a single-use commitment over a trusted channel, never a Worker credential.
+let linking=false,checking=false,claim=null,matchAnswer=null,inviteName=''
+const digestText=async value=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))
+const commitment=async value=>btoa(String.fromCharCode(...await digestText(JSON.stringify(value)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
+const fingerprint=async card=>Array.from((await digestText(card)).slice(0,8),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g).join(' ')
+const linkNote=text=>$('linkNote').textContent=text
+function stageLink(stage){
+  for(const k of ['easyMain','waitingBox','acceptBox','serverBox'])hide(k,k!==stage)
+  $('easy').scrollTop=0
+}
+function linkAction(id,action){
+  click(id,async()=>{
+    if(linking)return
+    linking=true;$(id).disabled=true
+    try{
+      if(prefs().files_only)throw Error('policy')
+      await action()
+    }catch(e){linkNote(mailError(e))}
+    finally{linking=false;$(id).disabled=false}
+  })
+}
+function easy(){
+  const pending=state().invitation
+  $('easyTitle').textContent=pending?'Приглашение':active?'Связаться':'Новый чат'
+  $('easyName').value=inviteName
+  hide('easyAlias',!!active&&!pending)
+  $('easyMain').classList.toggle('guestFirst',!state().station)
+  $('makeCode').textContent=state().station?'Создать приглашение':'Настроить свой сервер'
+  hide('setupWorker',!state().station)
+  linkNote(state().station?'Сервер · '+state().station[0]:'Сервер настраивает только тот, кто приглашает.')
+  stageLink(pending?'waitingBox':'easyMain')
+  if(pending)$('singleCode').value=state().station[0].slice(0,-12)+':'+pending
+  modal('easy')
+  if(pending)checkInvitation()
+}
+click('add',easy)
+click('join',easy)
+click('manualLink',()=>{$('easy').close();exchange()})
+click('setupBack',easy)
+function setup(){inviteName=$('easyName').value.trim();stageLink('serverBox');linkNote('Если у вас уже есть приглашение, нажмите «Назад» и вставьте его.')}
+click('setupWorker',setup)
+$('easy').onclose=()=>{
+  for(const id of ['serverHost','serverKey','singleCode','easyCode','easyName'])$(id).value=''
+  $('shortKey').textContent=$('acceptedName').value=''
+  $('serverKey').type='password'
+  claim=null;matchAnswer=null
+}
+async function copyValue(input){
+  try{await navigator.clipboard.writeText(input.value);linkNote('Скопировано. Передавайте только доверенному получателю.')}
+  catch{input.type='text';input.focus();input.select();linkNote('Скопируйте выделенный текст вручную.')}
+}
+click('genAccess',async()=>{
+  const input=$('serverKey')
+  if(!input.value)input.value=randomKey()
+  await copyValue(input)
+})
+click('copyInvite',()=>copyValue($('singleCode')))
+if(navigator.share){
+  hide('shareInvite',false)
+  click('shareInvite',async()=>{
+    try{await navigator.share({text:$('singleCode').value})}
+    catch(e){if(e.name!=='AbortError')linkNote('Скопируйте приглашение вручную.')}
+  })
+}
+linkAction('saveServer',async()=>{
+  const host=$('serverHost').value.trim().toLowerCase().replace(/^https:\/\//,'').replace(/\/$/,'')
+  const worker=[host,$('serverKey').value.trim()]
+  linkNote('Проверяем соединение…')
+  const topic='dky_'+randomKey(),body=randomKey()+randomKey()
+  const put=await rpc(worker,{op:'put',topic,body})
+  const {items}=await rpc(worker,{op:'get',topic})
+  if(items?.[0]?.message!==body||items[0].id!==put.id)throw Error('probe')
+  await rpc(worker,{op:'remove',topic,ids:[put.id]})
+  if(!$('easy').open)return
+  await command('station',{worker})
+  $('serverKey').value='';easy();linkNote('Сервер подключён. Создайте приглашение.')
+})
+linkAction('makeCode',async()=>{
+  if(!state().station)return setup()
+  inviteName=active?title(current()):$('easyName').value.trim()
+  if(!inviteName)throw Error('name')
+  if(active&&!allowedMail(current()))throw Error('policy')
+  linkNote('Создаём приглашение…')
+  await command('card')
+  const offer={from:me(),card:state().card,to:active||null}
+  const worker=state().station,code=await commitment(offer)
+  await rpc(worker,{op:'start',code,offer})
+  await command('station',{worker,invitation:code})
+  easy()
+})
+async function revoke(){
+  const worker=state().station,code=state().invitation
+  if(!worker||!code)return
+  try{await rpc(worker,{op:'cancel',code})}catch(e){if(e.message!=='410')throw e}
+  await command('station',{worker})
+  matchAnswer=null;inviteName='';easy()
+}
+linkAction('revokeInvite',revoke)
+linkAction('rejectPeer',revoke)
+async function finishLink(id){
+  $('easy').close()
+  for(const k of ['exchange','settings','mailDialog'])$(k).close()
+  inviteName=''
+  await openChat(id)
+  syncMail()
+}
+linkAction('useCode',async()=>{
+  const name=active?title(current()):$('easyName').value.trim()
+  if(!name)throw Error('name')
+  const parts=$('easyCode').value.trim().split(':')
+  const host=parts[0]+'.workers.dev',code=parts[1]
+  if(parts.length!==2||!hostOK.test(host)||!/^[a-zA-Z0-9_-]{43}$/.test(code))throw Error('code')
+  if(claim?.code!==code||claim.worker[0]!==host)claim={code,worker:[host,randomKey()]}
+  const {worker}=claim
+  linkNote('Проверяем приглашение…')
+  const {offer}=await rpc(worker,{op:'claim',code,from:me()})
+  if(!offer||await commitment(offer)!==code)throw Error('code')
+  const id=offer.from
+  if((active&&active!==id)||(offer.to&&offer.to!==me())||localOnly(id))throw Error('peer')
+  if(!claim.answer){
+    if(offer.to?!allowedMail(find(id)):!!find(id))throw Error('peer')
+    await command('card')
+    if(!offer.to)await command('pair',{expected:id,card:offer.card,name,initiate:true,verified:true})
+    claim.answer={from:me(),card:state().card,welcome:offer.to?null:pending(id)[0]?.body}
+  }
+  const answer=claim.answer
+  await rpc(worker,{op:'finish',code,answer})
+  if(!state().station)await command('station',{worker})
+  await command('courier',{id,worker,enabled:true})
+  await finishLink(id)
+  if(!offer.to){
+    $('peerPrint').textContent=await fingerprint(answer.card)
+    modal('peerCheck')
+  }
+})
+async function checkInvitation(){
+  const code=state()?.invitation
+  if(!code||checking||linking||matchAnswer||document.hidden||prefs().files_only||!$('easy').open)return
+  checking=true
+  try{
+    const {answer}=await rpc(state().station,{op:'wait',code})
+    if(!answer||!$('easy').open||state()?.invitation!==code)return
+    if(active&&active!==answer.from)throw Error('peer')
+    const known=find(answer.from)
+    if(known&&!allowedMail(known))throw Error('policy')
+    if(!!known===!!answer.welcome)throw Error('peer')
+    matchAnswer=answer
+    $('verifyPeer').textContent=known?'Подключить доставку для «'+title(known)+'» и передать очередь? Ключи чата сохранятся.':'Сверьте отпечаток с экраном собеседника лично или по доверенному каналу. Подтвердите только при совпадении.'
+    $('shortKey').textContent=known?'':await fingerprint(answer.card)
+    hide('confirmAlias',!!known)
+    $('acceptedName').value=inviteName
+    stageLink('acceptBox')
+    linkNote('')
+  }catch(e){
+    if(e.message==='410'&&state()?.invitation===code){await command('station',{worker:state().station});easy()}
+    linkNote(mailError(e))
+  }finally{checking=false}
+}
+setInterval(checkInvitation,3200)
+linkAction('confirmPeer',async()=>{
+  const answer=matchAnswer,worker=state().station,code=state().invitation
+  const id=answer.from,name=$('acceptedName').value.trim()
+  if(!find(id)&&!name)throw Error('name')
+  if(!find(id))await command('pair',{expected:id,card:answer.card,name,initiate:false,verified:true})
+  if(!find(id).group)await receive({recipient:me(),body:answer.welcome,packet:crypto.randomUUID()},id)
+  if(!allowedMail(find(id)))throw Error('policy')
+  await rpc(worker,{op:'approve',code})
+  await command('courier',{id,worker,enabled:true})
+  await rpc(worker,{op:'cancel',code})
+  await command('station',{worker})
+  await finishLink(id)
+})
 
 function avatar(node,c){
   node.className=c.id===me()?'saved':c.id===scratchID?'labIcon':'face'+(parseInt(c.id[0],16)%5)
@@ -1156,7 +1315,7 @@ function render(){
   const waiting=dialing&&pc.signalingState==='have-local-offer'
   hide('delivery',notes||c.locked||online(c.id)||(!count&&!dialing))
   $('deliveryTitle').textContent=waiting?'Ждём ответный код':dialing?'Устанавливаем связь…':'Нет подтверждения доставки'
-  $('deliveryDetail').textContent=waiting?'Вставьте ответ собеседника здесь':dialing?'Оставьте Ducky открытым на обоих телефонах':'Нет прямой связи. Передать зашифрованный файл'
+  $('deliveryDetail').textContent=waiting?'Вставьте ответ собеседника здесь':dialing?'Оставьте Ducky открытым на обоих телефонах':'Связаться по коду и отправить очередь'
   hide('routeHint',notes||online(c.id))
   mailUI(c)
   $('protect').querySelector('span').textContent=c.protected?'Закрыть':'Скрыть чат'
@@ -1444,12 +1603,12 @@ function exchange(){
       (prefs().files_only?' Прямая связь отключена.':' Для переписки вживую можно добавить предложение связи. Оно может раскрыть ваш IP.')
   }
   hide('mailSetup',!related||!current()?.group)
-  if(related&&current()?.courier)$('guide').textContent='Автодоставка коротких сообщений включена. Для больших пакетов используйте файл или прямую связь.'
+  if(related&&current()?.courier)$('guide').textContent='Автодоставка включена. Для больших пакетов используйте файл или прямую связь.'
   $('incoming').value=$('alias').value=$('file').value=''
   $('verify').checked=false
   report('');modal('exchange');$('exchange').scrollTop=0
 }
-for(const k of ['add','join','transfer','connect','delivery'])click(k,exchange)
+for(const k of ['transfer','connect'])click(k,exchange)
 click('copy',async()=>{
   try{await navigator.clipboard.writeText($('out').value);$('copy').textContent='Скопировано'}
   catch{$('out').focus();$('out').select();report('Скопируйте выделенный код вручную.')}
