@@ -1,4 +1,4 @@
-import init,{browser_step} from './veil_client.js?v=whisper1'
+import init,{browser_step} from './veil_client.js?v=courier1'
 
 const slots=['device','alternate','persona1','persona2','persona3']
 let db, account, generation=0, queue=Promise.resolve()
@@ -9,7 +9,7 @@ export function lock(){generation++;account=null}
 
 export async function start(){
   if(location.protocol!=='https:'||!crypto.subtle)throw Error('HTTPS')
-  await init({module_or_path:'./veil_client_bg.wasm?v=whisper1'})
+  await init({module_or_path:'./veil_client_bg.wasm?v=courier1'})
   const r=indexedDB.open('ducky',1)
   r.onupgradeneeded=()=>r.result.createObjectStore('vault')
   db=await new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=no})

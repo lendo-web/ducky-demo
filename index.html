@@ -3,10 +3,10 @@
 <head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; media-src blob:; img-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://ntfy.sh; style-src 'self'; media-src blob:; img-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
 <link rel="icon" href="./ducky.svg"><link rel="apple-touch-icon" href="./apple.png"><title>Ducky · Личный чат</title>
-<link rel="stylesheet" href="./style.css?v=delivery1">
-<script type="module" src="./app.js?v=delivery1"></script>
+<link rel="stylesheet" href="./style.css?v=courier1">
+<script type="module" src="./app.js?v=courier1"></script>
 </head><body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
 <symbol id="phone" viewBox="0 0 24 24"><path d="M7 3H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-4l-5-2-2 2a15 15 0 0 1-6-6l2-2-2-5z"/></symbol>
@@ -146,7 +146,7 @@
 <div id="help" class="subpage" hidden>
 <h3>Как записать кружок</h3><div class="bundle identity">Нажмите камеру, чтобы начать запись. Синяя стрелка сразу отправит кружок. «Просмотр» остановит запись без отправки. При удержании камеры сдвиньте палец вверх для записи без рук или влево для отмены. Отпустите для просмотра. До минуты, запись может закончиться раньше из-за размера. В открытом кружке ведите по краю или по волне вверху для перемотки. В секретных чатах коснитесь кружка, чтобы открыть его со звуком.</div>
 <h3>Как начать переписку</h3><div class="bundle identity">В «Чатах» нажмите на карандаш. Создайте приглашение и передайте его лично. Друг откроет его в Ducky и вернёт код ответа. Сверьте ключи в профилях.</div>
-<h3>Почему сообщение в очереди?</h3><div class="bundle identity">Сервер доставки не подключён. Нажмите на статус под именем в чате и передайте пакет файлом или установите прямое соединение. Для звонка оба устройства должны оставаться на странице.</div>
+<h3>Почему сообщение в очереди?</h3><div class="bundle identity">В чате нажмите аватар → «Включить автодоставку» на обоих устройствах. Для коротких сообщений держите открытым сам чат. Если сервис недоступен или пакет слишком большой, нажмите статус под именем и передайте файл или подключитесь напрямую.</div>
 <p>Ducky для браузера. Независимого аудита безопасности пока нет.</p></div>
 <p id="prefError" role="alert"></p>
 </div></section>
@@ -184,9 +184,19 @@
 
 <footer hidden><button id="contacts"><svg><use href="#people"/></svg>Контакты</button><button id="calls"><svg><use href="#phone"/></svg>Звонки</button><button id="chats"><svg><use href="#bubble"/></svg>Чаты</button><button id="profile"><svg><use href="#gear"/></svg>Настройки</button></footer>
 </main>
+<dialog id="mailDialog" aria-labelledby="mailTitle">
+<h2 id="mailTitle">Автодоставка</h2>
+<p>Включите на обоих телефонах. Пока этот чат открыт, Ducky отправляет очередь и проверяет входящие каждые 12 секунд. Для коротких сообщений. Большие файлы и звонки требуют другого способа связи.</p>
+<h3>Что увидит ntfy.sh</h3>
+<p>IP, браузер, время, размер, постоянный адрес канала и пакеты MLS. Это позволяет связать участников. Текст и ключи не передаются открыто. Канал публичный по адресу.</p>
+<p>Обычно пакеты хранятся 12 часов, резервные копии до 14 дней, журналы до 60 дней. Отключение не удаляет копии. Бесплатный лимит — 250 публикаций в день, включая ответы.</p>
+<p>При включении отправится и текущая очередь. Старые версии Ducky больше не откроют этот профиль.</p>
+<p role="status" id="mailNote"></p>
+<button id="mailEnable" class="primary">Проверить и включить</button><button data-close>Закрыть</button>
+</dialog>
 <dialog id="exchange">
 <h2>Обмен с контактом</h2>
-<p id="guide"></p>
+<button id="mailSetup" hidden>Включить автодоставку</button><p id="guide"></p>
 <button id="invite">Создать приглашение</button>
 <label id="choice"><input id="withRTC" type="checkbox" checked>Предложить прямую связь. Собеседник может увидеть IP.</label>
 <button id="offer">Предложить прямую связь</button>
@@ -207,7 +217,7 @@
 <button id="camera"><svg><use href="#video"/></svg>Видео</button>
 <button id="search"><svg><use href="#find"/></svg>Поиск</button>
 <button id="protect"><svg><use href="#padlock"/></svg><span>Скрыть чат</span></button></div>
-<p id="routeHint">Для звонков подключитесь к собеседнику через строку под именем в чате.</p>
+<button id="mailSettings" hidden>Включить автодоставку</button><p id="routeHint">Для звонков подключитесь к собеседнику через строку под именем в чате.</p>
 <div class="bundle"><label>Приватность<select id="dial"><option value="0">Обычная</option><option value="1">Приватная</option><option value="2">Секретная</option></select></label>
 <label id="timerLabel">Срок контакта<select id="contactTimer"><option value="0">Бессрочно</option><option value="3600">Час</option><option value="86400">Сутки</option><option value="604800">Неделя</option><option value="active" disabled>До срока</option></select></label></div>
 <p id="dialNote"></p><p id="endNote"></p>

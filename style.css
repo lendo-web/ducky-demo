@@ -609,3 +609,6 @@ body.dark.oled #thread{background:#000}
 #delivery b{font-size:14px;color:var(--text);font-weight:600}
 #delivery small{font-size:13px;margin-top:2px}
 @media(prefers-reduced-motion:no-preference){#delivery{animation:deliveryIn .2s ease-out}@keyframes deliveryIn{from{opacity:0;transform:translateY(-5px)}}}
+#mailSettings,#mailSetup{color:var(--accent);background:var(--surface);font-weight:550;min-height:44px}
+#mailDialog p{line-height:1.4;font-size:15px}
+#mailDialog #mailNote{color:var(--text);font-weight:550}

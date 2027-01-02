@@ -1,4 +1,4 @@
-import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=delivery1'
+import {start,unlock,enroll,change,state,epoch,lock,vaultSize} from './store.js?v=courier1'
 // WebRTC handles DTLS-SRTP. Send SDP only through authenticated MLS events.
 // One peer connection per endpoint. Non-trickle ICE keeps SDP atomic.
 class DuckyPeer {
@@ -938,6 +938,151 @@ openButton.onkeydown=e=>{
 }
 openButton.onkeyup=e=>{if(viewing?.key===e.key)endWhisper()}
 openButton.onblur=()=>{if(viewing?.key)endWhisper()}
+// ntfy is an untrusted, temporary ciphertext carrier. No user or packet
+// identifiers are submitted. The browser supplies network metadata.
+const courierJobs=new Map()
+let courierBusy=false,probe=null
+function allowedMail(c){
+  return !!(state()&&c?.group&&!c.locked&&!c.protected&&!c.dial&&!c.until&&!c.lifetime&&!prefs().files_only)
+}
+function mailJob(c){
+  if(!courierJobs.has(c.id))courierJobs.set(c.id,{sent:new Map(),seen:new Set(),next:0,retry:0,note:''})
+  return courierJobs.get(c.id)
+}
+function mailUI(c){
+  const enabled=!!c.courier
+  for(const k of ['mailSettings','mailSetup'])hide(k,!c.group||localOnly(c.id)||c.locked)
+  const label=enabled?'Автодоставка · Включена':'Включить автодоставку'
+  $('mailSettings').textContent=$('mailSetup').textContent=label
+  if(!enabled||online(c.id))return
+  const job=mailJob(c)
+  const queue=pending(c.id)
+  const large=queue.some(e=>e.body.length>4000)
+  $('connect').textContent='Автодоставка · ntfy.sh ›'
+  hide('delivery',!job.note&&!queue.length)
+  $('deliveryTitle').textContent=job.note|| (large?'Пакет слишком большой':queue.every(e=>job.sent.has(e.packet))?'Ждём подтверждения':'Отправка через ntfy.sh')
+  $('deliveryDetail').textContent=large?'Передайте очередь файлом или напрямую':job.note?'Очередь сохранена · Другие способы':'Для приёма откройте этот чат на втором телефоне'
+}
+function showMail(){
+  const c=current()
+  if(!c?.group||localOnly(c.id))return
+  $('mailNote').textContent=allowedMail(c)?(c.courier?mailJob(c).note||'Включено на этом телефоне.':'Проверка отправит случайную строку без переписки.'):
+    'Нужен обычный чат без таймеров, скрытия, режима «Только файлы» и максимальной приватности.'
+  $('mailEnable').disabled=!allowedMail(c)
+  $('mailEnable').textContent=c.courier?'Отключить на этом телефоне':'Проверить и включить'
+  modal('mailDialog')
+}
+click('mailSettings',showMail)
+click('mailSetup',showMail)
+async function ntfy(topic,body,controller,check=false){
+  if(!/^dky_[a-zA-Z0-9_-]{32}$/.test(topic))throw Error('topic')
+  const timer=setTimeout(()=>controller.abort(),12000)
+  try{
+    const path=body?'?firebase=no'+(check?'&cache=no':''):'/json?poll=1&since=all'
+    const r=await fetch('https://ntfy.sh/'+topic+path,{method:body?'POST':'GET',body,signal:controller.signal,
+      credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'})
+    if(!r.ok)throw Error(String(r.status))
+    let text='',total=0
+    const reader=r.body.getReader(),decoder=new TextDecoder()
+    while(true){
+      const {done,value}=await reader.read()
+      if(done)break
+      total+=value.byteLength
+      if(total>(body?12000:1500000)){controller.abort();throw Error('size')}
+      text+=decoder.decode(value,{stream:true})
+    }
+    const records=(text+decoder.decode()).trim().split('\n').filter(Boolean)
+    if(records.length>512)throw Error('size')
+    const items=records.map(s=>JSON.parse(s)).filter(x=>x.topic===topic&&x.event==='message'&&typeof x.message==='string'&&typeof x.id==='string')
+    if(body&&items[0]?.message!==body)throw Error('echo')
+    return items
+  }finally{clearTimeout(timer)}
+}
+function mailError(e){
+  return e.message==='403'?'ntfy.sh отклонил запрос (403)':e.message==='429'?'Достигнут лимит ntfy.sh':e.message==='size'?'Переполнен канал ntfy.sh':'Нет доступа к ntfy.sh'
+}
+$('mailDialog').onclose=()=>probe?.abort()
+click('mailEnable',async()=>{
+  const c=current()
+  if(!allowedMail(c)||probe||document.hidden)return
+  $('mailEnable').disabled=true
+  const enabled=!c.courier
+  try{
+    if(enabled){
+      $('mailNote').textContent='Проверяем доступность…'
+      probe=new AbortController()
+      const topic='dky_'+crypto.randomUUID().replaceAll('-','')
+      await ntfy(topic,crypto.randomUUID(),probe,true)
+      await ntfy(topic,undefined,probe)
+      if(probe.signal.aborted||!$('mailDialog').open||document.hidden||active!==c.id)return
+    }
+    courierJobs.get(c.id)?.controller?.abort()
+    await command('courier',{id:c.id,enabled})
+    courierJobs.delete(c.id)
+    for(const k of ['mailDialog','exchange','settings'])$(k).close()
+    render()
+    say(enabled?'Откройте этот чат и включите автодоставку на втором телефоне.':'Автодоставка отключена.')
+  }catch(e){$('mailNote').textContent=mailError(e)+'. Настройки не изменены.'}
+  finally{probe=null;$('mailEnable').disabled=false}
+})
+function pauseMail(){
+  probe?.abort()
+  for(const job of courierJobs.values())job.controller?.abort()
+}
+window.addEventListener('pagehide',pauseMail)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseMail()})
+async function syncMail(){
+  const c=current()
+  if(!state()||document.hidden||courierBusy||!c?.courier||!allowedMail(c)||online(c.id)||idlePassed())return
+  const job=mailJob(c),id=c.id,[inbox,outbox]=c.courier
+  if(Date.now()<job.retry)return
+  const ctrl=job.controller=new AbortController()
+  const valid=()=>!ctrl.signal.aborted&&state()&&!document.hidden&&active===id&&current()?.courier?.[0]===inbox&&allowedMail(current())&&!online(id)&&!idlePassed()
+  courierBusy=true
+  try{
+    if(Date.now()>=job.next){
+      job.next=Date.now()+12000
+      const items=await ntfy(inbox,undefined,ctrl)
+      for(const item of items){
+        if(!valid())return
+        if(job.seen.has(item.id)||!/^[a-zA-Z0-9_-]{40,4000}$/.test(item.message))continue
+        let result
+        try{result=await command('collect',{id,body:item.message})}
+        catch{job.seen.add(item.id);continue}
+        if(!valid())return
+        // Persisted content is visible even if the return path goes offline.
+        render()
+        if(result?.answer)await ntfy(outbox,result.answer,ctrl)
+        job.seen.add(item.id)
+        if(job.seen.size>1024)job.seen.delete(job.seen.values().next().value)
+        if(!valid())return
+        if(current().unread)await command('read',{id})
+
+      }
+    }
+    const queue=pending(id)
+    for(const packet of job.sent.keys())if(!queue.some(e=>e.packet===packet))job.sent.delete(packet)
+    for(const e of queue){
+      if(!valid()||e.body.length>4000)break
+      if(!pending(id).some(item=>item.packet===e.packet))continue
+      if((job.sent.get(e.packet)||0)>Date.now())continue
+      await ntfy(outbox,e.body,ctrl)
+      job.sent.set(e.packet,Date.now()+10*3600000)
+      break
+    }
+    job.note=''
+  }catch(e){
+    if(state()&&current()?.id===id&&!document.hidden){
+      job.note=mailError(e)
+      job.retry=Date.now()+(e.message==='429'?600000:60000)
+    }
+  }finally{
+    job.controller=null
+    courierBusy=false
+    if(state()&&current()?.id===id&&current()?.courier)mailUI(current())
+  }
+}
+setInterval(syncMail,1000)
 
 function avatar(node,c){
   node.className=c.id===me()?'saved':c.id===scratchID?'labIcon':'face'+(parseInt(c.id[0],16)%5)
@@ -1013,6 +1158,7 @@ function render(){
   $('deliveryTitle').textContent=waiting?'Ждём ответный код':dialing?'Устанавливаем связь…':'Нет подтверждения доставки'
   $('deliveryDetail').textContent=waiting?'Вставьте ответ собеседника здесь':dialing?'Оставьте Ducky открытым на обоих телефонах':'Нет прямой связи. Передать зашифрованный файл'
   hide('routeHint',notes||online(c.id))
+  mailUI(c)
   $('protect').querySelector('span').textContent=c.protected?'Закрыть':'Скрыть чат'
   $('back').querySelector('span').textContent=calls||contacts?'Назад':'Чаты'
   for(const key of ['audio','camera']){hide(key,notes||blocked);$(key).disabled=!online(c.id)||c.dial===2}
@@ -1297,6 +1443,8 @@ function exchange(){
     $('guide').textContent='GitHub Pages не доставляет сообщения. Нажмите «Передать сообщения» и отправьте файл через AirDrop или другой мессенджер. Собеседнику нужно открыть файл здесь и вернуть подтверждение.'+
       (prefs().files_only?' Прямая связь отключена.':' Для переписки вживую можно добавить предложение связи. Оно может раскрыть ваш IP.')
   }
+  hide('mailSetup',!related||!current()?.group)
+  if(related&&current()?.courier)$('guide').textContent='Автодоставка коротких сообщений включена. Для больших пакетов используйте файл или прямую связь.'
   $('incoming').value=$('alias').value=$('file').value=''
   $('verify').checked=false
   report('');modal('exchange');$('exchange').scrollTop=0
